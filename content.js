@@ -405,7 +405,7 @@ class PasteTyper {
         if (sessionId !== this.sessionId) return;
         
         if (!targetResult.element) {
-          const errorMsg = targetResult.error || '未找到可编辑的输入框';
+          const errorMsg = targetResult.error || 'No editable field found. Click a text field and try again.';
           console.error('[PasteTyper]', errorMsg);
           throw new Error(errorMsg);
         }
@@ -532,6 +532,10 @@ class PasteTyper {
   }
 
   shouldMakeTypo(char) {
+    // Single-line fields hold IDs, numbers and passwords. A typo and its
+    // backspace can be reshaped by the page's formatter, so never risk it there.
+    // Code boxes replace a whole box per correction, so they keep typos.
+    if (this.targetElement?.tagName === 'INPUT' && !(this.currentAdapter instanceof SplitCodeInputAdapter)) return false;
     // Don't make typos on spaces, newlines, or very short text
     if (char === ' ' || char === '\n' || char === '\t') {
       return false;
@@ -1782,7 +1786,9 @@ let indicator = null;
 let indicatorHideTimer = null;
 
 function showActiveIndicator() {
-  if (!document.body) return;
+  // In an editor document (TinyMCE, CKEditor 4 iframes) the body is the user's
+  // content, so the label would be saved with it.
+  if (!document.body || document.body.isContentEditable || document.designMode === 'on') return;
 
   if (!indicator) {
     indicator = document.createElement('div');

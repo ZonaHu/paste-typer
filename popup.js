@@ -203,7 +203,7 @@ class PopupController {
         this._setControls(true);
       } else {
         const err = (response && response.error) || '';
-        if (err.includes('No editable input field') || err.includes('未找到') || err.includes('编辑器')) {
+        if (err.includes('No editable input field') || err.includes('No editable field found')) {
           this.showStatus('No input field found. Click on the document first!', 'error');
         } else {
           this.showStatus('Failed to start typing' + (err ? ': ' + err : ''), 'error');
@@ -211,7 +211,7 @@ class PopupController {
         this.startButton.disabled = false;
       }
     } catch (error) {
-      if (error.message.includes('No editable input field') || error.message.includes('未找到')) {
+      if (error.message.includes('No editable input field') || error.message.includes('No editable field found')) {
         this.showStatus('No input field found. Click on the document first!', 'error');
       } else {
         this.showStatus('Error: ' + error.message, 'error');

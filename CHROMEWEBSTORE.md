@@ -69,6 +69,7 @@ The support link adds no extension permissions.
 | Version | Date | Change | Status |
 | --- | --- | --- | --- |
 | 1.2.3 | 2026-11-23 | Optional support link in popup; Stripe disclosure | Draft |
+| 1.2.4 | 2026-12-03 | Formatted fields accept typing again; no typing into an unselected field | Draft |
 
 ## Review notes
 

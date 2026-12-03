@@ -28,6 +28,12 @@ class StandardInputAdapter extends InputAdapter {
     }
 
     if (useActiveElement) {
+      // A focused form control we can't type into (date, select, checkbox…)
+      // must never send the text to a different, previously used field.
+      const focused = document.activeElement;
+      if (focused?.matches?.('input, textarea, select') && !this._isEditableElement(focused)) {
+        return { element: null, error: "Paste Typer can't type into this kind of field. Click a text field and try again." };
+      }
       targetElement = targetTracker.getTarget() || document.activeElement;
       
       if (this._isEditableElement(targetElement)) {
@@ -40,7 +46,7 @@ class StandardInputAdapter extends InputAdapter {
     if (!targetElement) {
       return {
         element: null,
-        error: '未找到可编辑的输入框。请点击输入框后再试。'
+        error: 'No editable field found. Click a text field and try again.'
       };
     }
 
@@ -102,6 +108,22 @@ class StandardInputAdapter extends InputAdapter {
     }
     const expectedValue = previousValue.slice(0, from) + char + previousValue.slice(to);
     const expectedCaret = from + char.length;
+    // A field drops keys past its maxlength. Stop instead of overfilling it.
+    if (nativeField && !deleting && element.maxLength >= 0 && expectedValue.length > element.maxLength) {
+      return { success: false, error: `This field accepts at most ${element.maxLength} characters. Typing stopped.` };
+    }
+    // Masks and formatters (phone, date, card, case) rewrite what a person
+    // types. Accept their result when the letters and digits on both sides of
+    // the caret are exactly what was typed. Passwords and backspace stay strict.
+    const fold = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const formattable = nativeField && !deleting && element.type !== 'password';
+    const reformatted = () => {
+      if (!formattable || !available()) return false;
+      const selected = this._editSelection(element, nativeField), value = readValue();
+      return selected.start === selected.end && fold(value) === fold(expectedValue) &&
+        fold(value.slice(0, selected.start)) === fold(expectedValue.slice(0, expectedCaret));
+    };
+    const droppedSeparator = formattable && fold(char) === '';
     const keyInfo = deleting ? { code: 'Backspace', keyCode: 8, charCode: 8 } : this._getKeyInfo(char);
     const keyboard = type => new KeyboardEvent(type, {
       key: deleting ? 'Backspace' : char, code: keyInfo.code,
@@ -115,8 +137,8 @@ class StandardInputAdapter extends InputAdapter {
     observer?.observe(element, { childList: true, characterData: true, attributes: true, subtree: true });
     element.addEventListener('input', observeInput, true);
     const atExpectedCaret = selected => selected && selected.start === expectedCaret && selected.end === expectedCaret;
-    const accepted = () => available() && readValue() === expectedValue &&
-      atExpectedCaret(this._editSelection(element, nativeField));
+    const accepted = () => (available() && readValue() === expectedValue &&
+      atExpectedCaret(this._editSelection(element, nativeField))) || reformatted();
     const sameRange = selected => selected && selected.start === original.start && selected.end === original.end &&
       (nativeField ? selected.direction === original.direction :
         selected.startNode === original.startNode && selected.startOffset === original.startOffset &&
@@ -127,6 +149,7 @@ class StandardInputAdapter extends InputAdapter {
       const changedEdit = expectedValue !== previousValue || original.start !== original.end ||
         expectedCaret !== original.start || sawInput;
       if (changedEdit && readValue() === expectedValue && atExpectedCaret(selected)) return 'handled';
+      if (readValue() !== previousValue && reformatted()) return 'handled';
       if (readValue() === previousValue && sameRange(selected) && !sawInput &&
           (nativeField || element.innerHTML === markup && !mutated && !observer.takeRecords().length)) return 'unchanged';
       return 'changed';
@@ -138,6 +161,9 @@ class StandardInputAdapter extends InputAdapter {
       // A hook can implement a literal edit and cancel the browser default.
       // It owns that attempt, including the input event it already emitted.
       if (state === 'handled') return true;
+      // A field that cancels a separator key ('-', ' ', '/') drops it for a
+      // person too. Letters and digits are never silently dropped.
+      if (!allowed && state === 'unchanged' && droppedSeparator) return true;
       if (!allowed || state !== 'unchanged') throw new Error('Input intercepted');
       return false;
     };

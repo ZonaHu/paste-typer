@@ -94,6 +94,8 @@ chance. Earlier labels understated the rate while the typing engine used the
 saved value as a percentage. Saved slider values keep that meaning: a saved 5
 still means 5%, and the corrected label now shows 5%. The default is 5% in the
 popup, floating UI and context menu. Set it to 0 for no simulated typos.
+Single-line fields are always typed without typos, so a phone, date or card
+formatter on the page can never reshape a correction.
 **Text privacy** — turn off **Remember text** in either UI to delete saved source
 and keep future text only in that open panel. You can still type it normally.
 **Delete saved text** removes saved source without resetting your preferences.
@@ -127,7 +129,8 @@ CodeMirror library is bundled with the extension.
 
 | Field type | Supported |
 |---|---|
-| `<input>` (text, email, password, search, url, tel) | ✅ |
+| `<input>` (text, email, password, search, url, tel, number) | ✅ |
+| Fields that reformat input (phone, date and card masks, auto-uppercase) | ✅ |
 | `<textarea>` | ✅ |
 | `contenteditable` | ✅ |
 | Google Docs / Slides canvas | Keystrokes sent; check the document |

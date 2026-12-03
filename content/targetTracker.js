@@ -16,7 +16,7 @@ class TargetTracker {
     if (!element || !element.isConnected || element.closest('#paste-typer-floating-ui') ||
         element.closest('[inert]') || element.matches(':disabled')) return false;
     const native = element.tagName === 'INPUT' || element.tagName === 'TEXTAREA';
-    if (native ? element.readOnly || !['text', 'email', 'password', 'search', 'url', 'tel', 'textarea', ''].includes(element.type)
+    if (native ? element.readOnly || !['text', 'email', 'password', 'search', 'url', 'tel', 'number', 'textarea', ''].includes(element.type)
         : !element.isContentEditable) return false;
     const rect = element.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;

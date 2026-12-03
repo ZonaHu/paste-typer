@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.4 — 2026-12-03
+
+Phone, date and card fields that format as you type accept typed text again, and typing never goes to a field you didn't pick.
+
+### 🧰 Fixes
+- **Formatted fields** — Keep typing when the page reformats input (masks, uppercase, dropped separators) the way it would for a person. Letters, digits and passwords still stop on any change. Fixes a regression from 1.2.0.
+- **Field choice** — Type into number fields, and report an error for a focused date, select or other unsupported control instead of typing into another field.
+- **Length limits** — Stop at a field's `maxlength` with a clear message instead of overfilling it.
+- **Editor frames** — Stop inserting the "Paste Typer Active" label into editor documents such as TinyMCE.
+- **Typos** — Type single-line fields without simulated typos, so a formatter can't reshape the correction. Multi-line fields, editors and code boxes keep them.
+- **Messages** — Show every error message in English.
+
+Validated with 105 Node checks, 13 new Chrome checks for formatted and unsupported fields, and the existing acceptance (159), split-code (25), Unicode, navigation, settings and typo-rate suites. The standard-input, session-state and Monaco Chrome suites stop early in this environment on both main and this change because Chrome restarts the extension worker mid-run.
+
+**Full Changelog**: https://github.com/ZonaHu/paste-typer/compare/v1.2.3...v1.2.4
+
 ## v1.2.2 — 2026-11-08
 
 Google Docs accepts typed text again. There was no 1.2.1 release.
