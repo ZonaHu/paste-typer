@@ -71,7 +71,7 @@ class GoogleDocsAdapter extends InputAdapter {
 
     return {
       element: null,
-      error: '无法定位 Google Docs 输入层。请先点击文档正文区域，把光标放进文档。'
+      error: 'Could not find the Google Docs input layer. Click inside the document text and try again.'
     };
   }
 
@@ -104,7 +104,7 @@ class GoogleDocsAdapter extends InputAdapter {
   async typeCharacter(element, char) {
     const ctx = this._resolveTarget(element);
     if (!ctx) {
-      return { success: false, error: '无法解析 Google Docs 输入靶' };
+      return { success: false, error: 'Could not reach the Google Docs input layer. Click inside the document text and try again.' };
     }
 
     // 回车/换行：发送 Enter 键（新建段落），不走 textInput。
@@ -133,7 +133,7 @@ class GoogleDocsAdapter extends InputAdapter {
   async simulateBackspace(element) {
     const ctx = this._resolveTarget(element);
     if (!ctx) {
-      return { success: false, error: '无法解析 Google Docs 输入靶' };
+      return { success: false, error: 'Could not reach the Google Docs input layer. Click inside the document text and try again.' };
     }
     this._dispatchKey(ctx, 'Backspace', { code: 'Backspace', keyCode: 8, withTextInput: false });
     return { success: true };
