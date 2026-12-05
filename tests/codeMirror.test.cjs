@@ -22,6 +22,7 @@ function setupAdapter() {
     GoogleDocsAdapter: class { static detect() { return false; } },
     SplitCodeInputAdapter: class { static detect() { return false; } },
     ProseMirrorAdapter: class { static detect() { return false; } },
+    CodeEditorAdapter: class { static detect() { return false; } }, XtermAdapter: class { static detect() { return false; } },
     StandardInputAdapter: class { static detect() { return true; } }, MonacoAdapter: class { static detect() { return false; } } });
   for (const name of ['inputAdapter.js', 'codeMirrorAdapter.js', 'adapterManager.js']) {
     const file = path.join(__dirname, '../content', name);

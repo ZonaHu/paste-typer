@@ -421,8 +421,9 @@ class PasteTyper {
         this.sessionState = 'running';
         this.isTyping = true;
         this.lastError = null;
-        // Canvas editors do not expose accepted document text to this adapter.
-        this.deliveryVerified = !(this.currentAdapter instanceof GoogleDocsAdapter);
+        // Canvas editors and terminals do not expose accepted text to adapters.
+        this.deliveryVerified = !(this.currentAdapter instanceof GoogleDocsAdapter ||
+          this.currentAdapter instanceof XtermAdapter);
         this.isPaused = false;
         this.currentText = text.replace(/\r\n?/g, '\n');
         this.currentGraphemes = PTGraphemes.split(this.currentText);
@@ -536,6 +537,9 @@ class PasteTyper {
     // backspace can be reshaped by the page's formatter, so never risk it there.
     // Code boxes replace a whole box per correction, so they keep typos.
     if (this.targetElement?.tagName === 'INPUT' && !(this.currentAdapter instanceof SplitCodeInputAdapter)) return false;
+    // A terminal runs each key as it arrives: a wrong key can be a command
+    // (vim, less, a y/n prompt) before its Backspace follows.
+    if (this.currentAdapter instanceof XtermAdapter) return false;
     // Don't make typos on spaces, newlines, or very short text
     if (char === ' ' || char === '\n' || char === '\t') {
       return false;

@@ -12,7 +12,7 @@
 
 Paste Typer helps you enter copied text into web forms that do not accept paste.
 
-Choose text from your clipboard or type it in the popup, click the field you want to fill, and press Start. Adjust typing speed and typo rate, pause or stop a session, or keep controls visible with the floating panel. The extension also offers input navigation and support for Google Docs, Slides, Monaco, and CodeMirror editors. Some sites may reject simulated input; check the result before relying on it.
+Choose text from your clipboard or type it in the popup, click the field you want to fill, and press Start. Adjust typing speed and typo rate, pause or stop a session, or keep controls visible with the floating panel. The extension also offers input navigation and support for Google Docs, Slides, rich text editors, code editors such as Monaco and CodeMirror, and web terminals. Some sites may reject simulated input; check the result before relying on it.
 
 Your text and settings stay in your browser. The extension has no analytics or ads. Paste Typer is free; an optional support link in the popup opens a Stripe-hosted payment page for SOLA SPIN in a new tab only if you click it. Payments and optional feature-request messages are handled by Stripe, not by the extension.
 

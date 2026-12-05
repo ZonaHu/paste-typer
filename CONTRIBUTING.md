@@ -128,6 +128,29 @@ The adapter recognizes contiguous visible, editable text/tel/password inputs;
 separators, ordinary controls and different parents end the group. Overflow stops
 with an error instead of writing outside that group.
 
+For rich editors, code editors, terminals, shadow-DOM fields and auto-advancing
+split fields, install the pinned editors next to Playwright and run the
+compatibility suite:
+
+```bash
+npm install --prefix /path/to/test-deps --no-save --package-lock=false playwright@1.56.1 esbuild@0.25.0 quill@2.0.3 lexical@0.21.0 @lexical/rich-text@0.21.0 @ckeditor/ckeditor5-build-classic@41.4.2 @shoelace-style/shoelace@2.18.0 @tiptap/core@3.34.0 @tiptap/starter-kit@3.34.0 @tiptap/pm@3.34.0 prosemirror-view@1.42.9 prosemirror-state@1.4.4 prosemirror-model@1.25.13 prosemirror-schema-basic@1.2.5 prosemirror-schema-list@1.6.1 prosemirror-example-setup@1.2.4 slate@0.147.4 slate-react@0.147.6 slate-dom@0.147.3 slate-history@0.144.0 draft-js@0.11.7 react@18.3.1 react-dom@18.3.1 ace-builds@1.45.2 codemirror@5.65.21 @xterm/xterm@5.5.0
+PT_TEST_DEPS=/path/to/test-deps node tests/editorCompatibility.integration.cjs
+```
+
+Install every package in one command: npm removes packages an earlier
+`--no-save` install added. Set `PT_ONLY` to a pattern to run only matching checks.
+
+It types sentences, multiple lines and corrected typos into Quill 2, Lexical,
+CKEditor 5, tiptap, ProseMirror, Slate and Draft.js, checks that "- ", "1. " and
+"> " shortcuts give the same document as a real keyboard, types code literally
+into Ace and CodeMirror 5, sends keys and Enter to xterm.js, and types into fields
+inside open and closed shadow roots and auto-advancing phone/date boxes. In
+tiptap and ProseMirror each newline is Shift+Enter: a chat box that sends on
+plain Enter must keep every line, and a box without Shift+Enter must stop before
+the newline. Focus moved anywhere else, and a digit a list drops, still stop
+typing. Each check uses a fresh browser, because a managed Chrome can disable an
+unpacked extension a few seconds after loading it.
+
 For Monaco changes, also test a textarea-based Monaco editor in a cross-origin
 iframe: grant only the editor site's optional access, select a caret or range,
 open each UI, and verify exact text, Undo/Redo, and that another editor is untouched.

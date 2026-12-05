@@ -4,12 +4,15 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function setup() {
-  const document = { activeElement: null, addEventListener() {} };
-  const context = vm.createContext({ document, Date, getComputedStyle: element => ({ visibility: 'visible', opacity: '1', display: 'block', ...element.computedStyle }), window: { getSelection() { return { rangeCount: 0 }; } } });
+function setupWithDocument({ closedRoots = new Map() } = {}) {
+  const listeners = {};
+  const document = { activeElement: null, addEventListener(type, listener) { listeners[type] = listener; } };
+  const chrome = { dom: { openOrClosedShadowRoot: element => element.shadowRoot || closedRoots.get(element) || null } };
+  const context = vm.createContext({ document, chrome, Date, getComputedStyle: element => ({ visibility: 'visible', opacity: '1', display: 'block', ...element.computedStyle }), window: { getSelection() { return { rangeCount: 0 }; } } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../content/targetTracker.js'), 'utf8'), context);
-  return vm.runInContext('targetTracker', context);
+  return { tracker: vm.runInContext('targetTracker', context), document, listeners };
 }
+const setup = () => setupWithDocument().tracker;
 function input({ controls = false } = {}) {
   return { tagName: 'TEXTAREA', type: 'textarea', isConnected: true,
     matches: () => false, getBoundingClientRect: () => ({ width: 120, height: 40 }),
@@ -44,4 +47,47 @@ test('invisible and inherited-disabled targets are invalidated before typing', (
     const tracker = setup(); const editor = input(); tracker.capture(editor);
     change(editor); assert.equal(tracker.getTarget(), null);
   }
+});
+
+test('focus inside open shadow roots is followed to the field', () => {
+  const { tracker, document } = setupWithDocument(); const editor = input();
+  document.activeElement = { shadowRoot: { activeElement: { shadowRoot: { activeElement: editor } } } };
+  assert.equal(tracker.activeElement(), editor);
+});
+
+test('focus inside a closed shadow root is followed to the field', () => {
+  const editor = input(); const host = {};
+  const { tracker, document, listeners } = setupWithDocument({ closedRoots: new Map([[host, { activeElement: editor }]]) });
+  document.activeElement = host;
+  assert.equal(tracker.activeElement(), editor);
+  // Events from a closed root reach the document with only the host in their path.
+  listeners.focusin({ composedPath: () => [host], target: host });
+  assert.equal(tracker.getTarget(), editor);
+});
+
+test('hidden input surfaces of terminals and code editors count as visible editors', () => {
+  for (const surface of ['.xterm', '.ace_editor']) {
+    const tracker = setup(); const shown = { getBoundingClientRect: () => ({ width: 300, height: 200 }) };
+    const textarea = Object.assign(input(), { getBoundingClientRect: () => ({ width: 0, height: 0 }), computedStyle: { opacity: '0' },
+      closest: selector => selector.split(', ').includes(surface) ? shown : null });
+    textarea.parentElement = shown;
+    tracker.capture(textarea);
+    assert.equal(tracker.getTarget(), textarea, surface);
+  }
+  const tracker = setup(); const hidden = Object.assign(input(), { getBoundingClientRect: () => ({ width: 0, height: 0 }) });
+  tracker.capture(hidden); assert.equal(tracker.getTarget(), null);
+});
+
+test('controls inside the panel shadow root are never remembered', () => {
+  const tracker = setup(); const editor = input();
+  const panel = { closest: selector => selector === '#paste-typer-floating-ui' ? panel : null, getRootNode: () => ({}) };
+  const control = Object.assign(input(), { getRootNode: () => ({ host: panel }) });
+  tracker.capture(editor); tracker.capture(control);
+  assert.equal(tracker.getTarget(), editor);
+});
+
+test('a hidden shadow host invalidates the field inside it', () => {
+  const tracker = setup(); const editor = input(); tracker.capture(editor);
+  editor.parentNode = { host: { computedStyle: { display: 'none' } } };
+  assert.equal(tracker.getTarget(), null);
 });
