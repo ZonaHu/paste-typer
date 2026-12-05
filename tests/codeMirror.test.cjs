@@ -48,6 +48,15 @@ test('independent widget inputs and contenteditable hosts keep their own adapter
     assert.equal(manager.getAdapter(target).constructor.name, 'StandardInputAdapter', tagName);
   }
 });
+test('a rejected remembered target blocks page-wide adapters after panel focus', () => {
+  const { context } = setupAdapter();
+  context.targetTracker.element = { tagName: 'INPUT', type: 'date' };
+  context.targetTracker.getTarget = () => null;
+  context.targetTracker.isOwnUI = () => true;
+  context.GoogleDocsAdapter.detect = () => true;
+  const manager = vm.runInContext('adapterManager', context);
+  assert.throws(() => manager.getAdapter(), /selected input.*no longer editable/i);
+});
 
 test('CodeMirror operations use fresh scoped runtime requests and always remove the target marker', async () => {
   const { adapter, content, requests, attributes, context } = setupAdapter();

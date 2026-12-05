@@ -419,7 +419,21 @@ async function editCodeEditor(token, operation, text) {
     }
     if (!editor) return { success: false, error: 'Cannot access the selected code editor. No text was inserted.' };
     if (editor.readOnly()) return { success: false, error: 'The selected code editor is not editable.' };
-    if (operation === 'focus') { editor.focus(); return { success: true }; }
+    const focused = () => {
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      return active === element;
+    };
+    // Clear is an explicit action from the floating panel. Restore its target
+    // inside the same request; ordinary typing must never reclaim lost focus.
+    if (operation === 'focus' || operation === 'clear') {
+      editor.focus();
+      await Promise.resolve();
+    }
+    if (!element.isConnected || editor.readOnly() || !focused()) {
+      return { success: false, error: 'The selected code editor lost focus or became unavailable. Typing stopped.' };
+    }
+    if (operation === 'focus') return { success: true };
     const before = editor.value();
     let [from, to] = operation === 'clear' ? [0, before.length] : editor.selection();
     if (operation === 'backspace' && from === to) {
@@ -430,7 +444,8 @@ async function editCodeEditor(token, operation, text) {
     editor.replace(from, to, insert);
     await Promise.resolve();
     const [start, end] = editor.selection();
-    return element.isConnected && editor.value() === before.slice(0, from) + insert + before.slice(to) &&
+    return element.isConnected && !editor.readOnly() && focused() &&
+      editor.value() === before.slice(0, from) + insert + before.slice(to) &&
       start === from + insert.length && end === start ? { success: true }
       : { success: false, error: 'The selected code editor did not accept the requested edit.' };
   } catch (error) {

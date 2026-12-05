@@ -34,7 +34,8 @@ function installCurrentCopy() {
   let context;
   try {
     fs.mkdirSync(extension);
-    const archive = execFileSync('git', ['archive', oldRef], { cwd: root });
+    // Current releases include enough fixtures to exceed Node's 1 MiB default.
+    const archive = execFileSync('git', ['archive', oldRef], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
     execFileSync('tar', ['-x', '-C', extension], { input: archive });
     grantFixtureOrigin();
     const oldVersion = JSON.parse(fs.readFileSync(path.join(extension, 'manifest.json'))).version;

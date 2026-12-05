@@ -300,6 +300,217 @@ const server = http.createServer((req, res) => {
     const untouched = async () => assert.equal(await page.locator('#other').inputValue(), 'UNTOUCHED');
     const typed = result => assert.equal(result.error, null, `stopped at ${result.position}: ${result.error}`);
 
+    const codeEditors = [
+      { name: 'Ace', path: '/ace', click: '#editor' },
+      { name: 'CodeMirror 5', path: '/codemirror5', click: '.CodeMirror' }
+    ];
+    for (const editor of [...codeEditors, { name: 'xterm', path: '/xterm', click: '.xterm' }]) {
+      for (const control of ['date', 'select']) await check(`regression: ${editor.name} never receives text selected for ${control}`, async () => {
+        const result = await type(editor.path, editor.click, 'echo hi\n', 0, async () => {
+          await page.evaluate(control => {
+            const field = document.createElement(control === 'select' ? 'select' : 'input');
+            if (control === 'date') field.type = 'date';
+            field.id = 'selected-control'; document.body.append(field); field.focus();
+          }, control);
+        });
+        assert.ok(result.error, 'unsupported controls must reject Start');
+        assert.equal(result.position, 0); assert.equal(await read(), '');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'selected-control'); await untouched();
+      });
+      for (const control of ['date', 'select']) await check(`regression: floating Start remembers a rejected ${control} after ${editor.name}`, async () => {
+        const result = await type(editor.path, editor.click, 'echo hi\n', 0, async () => {
+          await route({ action: 'toggleFloatingUI' });
+          await page.evaluate(control => {
+            const field = document.createElement(control === 'select' ? 'select' : 'input');
+            if (control === 'date') field.type = 'date';
+            document.body.append(field); field.focus();
+          }, control);
+          await page.locator('#paste-typer-floating-ui #textInput').click();
+        });
+        assert.ok(result.error); assert.equal(result.position, 0); assert.equal(await read(), ''); await untouched();
+      });
+      await check(`regression: ${editor.name} still starts from its floating panel`, async () => {
+        const result = await type(editor.path, editor.click, 'hello', 0, async () => {
+          await route({ action: 'toggleFloatingUI' });
+          await page.locator('#paste-typer-floating-ui #textInput').click();
+        });
+        typed(result); assert.equal(await read(), 'hello'); await untouched();
+      });
+    }
+    for (const editor of codeEditors) {
+      await check(`regression: floating Clear remembers a rejected control after ${editor.name}`, async () => {
+        const result = await type(editor.path, editor.click, 'X', 0, async () => {
+          await page.evaluate(name => {
+            const editor = name === 'Ace' ? document.getElementById('editor').env.editor
+              : document.querySelector('.CodeMirror').CodeMirror;
+            editor.setValue('previous');
+          }, editor.name);
+          await route({ action: 'toggleFloatingUI' });
+          await page.evaluate(() => {
+            const field = document.createElement('input'); field.type = 'date'; document.body.append(field); field.focus();
+          });
+          await page.locator('#paste-typer-floating-ui #textInput').click();
+          const cleared = await route({ action: 'resetTyping' });
+          assert.equal(cleared.success, false); assert.equal(await read(), 'previous');
+        });
+        assert.ok(result.error); assert.equal(await read(), 'previous'); await untouched();
+      });
+      for (const stage of ['focus', 'change']) await check(`regression: ${editor.name} stops after ${stage} redirects focus`, async () => {
+        const result = await type(editor.path, editor.click, 'ABC', 0, async () => {
+          await page.evaluate(({ name, stage }) => {
+            const editor = name === 'Ace' ? document.getElementById('editor').env.editor
+              : document.querySelector('.CodeMirror').CodeMirror;
+            if (stage === 'focus') {
+              document.activeElement.blur();
+              editor.on('focus', () => document.getElementById('other').focus());
+            } else editor.on('change', () => document.getElementById('other').focus());
+          }, { name: editor.name, stage });
+        });
+        assert.ok(result.error, 'code input must stop when the editor loses focus');
+        assert.equal(result.position, 0);
+        assert.equal(await read(), stage === 'change' ? 'A' : ''); await untouched();
+      });
+      await check(`regression: ${editor.name} Clear works from the floating panel`, async () => {
+        const result = await type(editor.path, editor.click, 'X', 0, async () => {
+          await page.evaluate(name => {
+            const editor = name === 'Ace' ? document.getElementById('editor').env.editor
+              : document.querySelector('.CodeMirror').CodeMirror;
+            editor.setValue('previous');
+          }, editor.name);
+          await route({ action: 'toggleFloatingUI' });
+          await page.locator('#paste-typer-floating-ui #textInput').click();
+          const cleared = await route({ action: 'resetTyping' });
+          assert.notEqual(cleared?.success, false, cleared?.error); assert.equal(await read(), '');
+        });
+        typed(result); assert.equal(await read(), 'X'); await untouched();
+      });
+    }
+    await check('regression: manual focus never continues into an adjacent short field', async () => {
+      let clicked;
+      const result = await type('/split', '#s1', '1122', 0, async () => {
+        await page.evaluate(() => {
+          for (const id of ['s1', 's2']) { const old = document.getElementById(id); old.replaceWith(old.cloneNode()); }
+          s1.focus(); s1.addEventListener('input', () => { if (s1.value.length === 2) window.firstFull = true; });
+        });
+        await worker.evaluate(async tabId => chrome.scripting.executeScript({
+          target: { tabId, frameIds: [0] }, world: 'ISOLATED', func: () => { pasteTyper.getRandomDelay = () => 400; }
+        }), await tabId());
+        clicked = page.waitForFunction(() => window.firstFull === true).then(() => page.locator('#s2').click());
+      });
+      await clicked;
+      assert.ok(result.error); assert.equal(result.position, 2);
+      assert.equal(await read('s1,s2,s3'), '11||'); await untouched();
+    });
+    for (const separator of ['heading', 'link', 'text']) await check(`regression: split fields cannot cross a ${separator}`, async () => {
+      const result = await type('/split', '#s1', '1122', 0, async () => {
+        await page.evaluate(separator => {
+          const old = document.getElementById('s1'); old.replaceWith(old.cloneNode());
+          const label = separator === 'text' ? document.createTextNode('Another field')
+            : Object.assign(document.createElement(separator === 'link' ? 'a' : 'h2'), { textContent: 'Another field' });
+          s2.before(label); s1.focus();
+          s1.addEventListener('input', () => { if (s1.value.length === 2) s2.focus(); });
+        }, separator);
+      });
+      assert.ok(result.error); assert.equal(await read('s1,s2,s3'), '11||'); await untouched();
+    });
+    await check('regression: split fields accept page-owned beforeinput with immediate auto-advance', async () => {
+      const result = await type('/split', '#s1', '1122', 0, async () => {
+        await page.evaluate(() => {
+          for (const id of ['s1', 's2']) { const old = document.getElementById(id); old.replaceWith(old.cloneNode()); }
+          s1.focus();
+          for (const field of [s1, s2]) field.addEventListener('beforeinput', event => {
+            event.preventDefault();
+            const start = field.selectionStart, end = field.selectionEnd;
+            field.value = field.value.slice(0, start) + event.data + field.value.slice(end);
+            field.setSelectionRange(start + event.data.length, start + event.data.length);
+            field.dispatchEvent(new InputEvent('input', { data: event.data, bubbles: true }));
+            if (field.value.length === field.maxLength) field.nextElementSibling.focus();
+          });
+        });
+      });
+      typed(result); assert.equal(await read('s1,s2,s3'), '11|22|'); await untouched();
+    });
+    await check('regression: a rejected top-frame control supersedes an iframe terminal', async () => {
+      await page.goto(url + '/form');
+      await page.evaluate(() => {
+        const frame = document.createElement('iframe'); frame.src = '/xterm'; frame.style = 'width:700px;height:400px';
+        const field = document.createElement('input'); field.type = 'date'; field.id = 'date';
+        document.body.append(frame, field);
+      });
+      await page.frameLocator('iframe').locator('.xterm').click();
+      const selectedRoute = message => worker.evaluate(async message => {
+        const tab = (await chrome.tabs.query({})).find(tab => tab.url?.startsWith('http://127.0.0.1:'));
+        return frameRouter.route(tab.id, message);
+      }, message);
+      await selectedRoute({ action: 'getTypingProgress' });
+      await page.locator('#date').click();
+      // A blurred iframe may redraw its selection after the user chose a
+      // top-frame control. That must not make the old terminal latest again.
+      await page.frameLocator('iframe').locator('body').evaluate(() => document.dispatchEvent(new Event('selectionchange')));
+      const started = await selectedRoute({ action: 'startTyping', text: 'echo hi\n', speed: 1, typoChance: 0, targetElement: true });
+      assert.equal(started.success, false);
+      assert.equal(await page.frameLocator('iframe').locator('body').evaluate(() => window.read()), ''); await untouched();
+    });
+    for (const fixture of [
+      { name: 'space', text: 'hello world', drop: ' ', position: 5, actual: 'hello' },
+      { name: 'newline', text: 'one\ntwo', drop: '\n', position: 3, actual: 'one' },
+      { name: 'punctuation', text: 'A!B', drop: '!', position: 1, actual: 'A' },
+      { name: 'emoji', text: 'A😀B', drop: '😀', position: 1, actual: 'A' }
+    ]) await check(`regression: rich text rejects a missing ${fixture.name}`, async () => {
+      const result = await type('/plain', '#editor', fixture.text, 0, async () => {
+        await page.evaluate(drop => editor.addEventListener('input', event => {
+          if (event.data !== drop) return;
+          editor.textContent = editor.innerText.split(drop).join('');
+          const range = document.createRange(); range.selectNodeContents(editor); range.collapse(false);
+          getSelection().removeAllRanges(); getSelection().addRange(range);
+        }), fixture.drop);
+      });
+      assert.ok(result.error); assert.equal(result.position, fixture.position);
+      assert.equal(await read('editor'), fixture.actual); await untouched();
+    });
+    await check('regression: rich text preserves punctuation before the edited range', async () => {
+      const result = await type('/plain', '#editor', 'X', 0, async () => {
+        await page.evaluate(() => {
+          editor.textContent = 'old! ';
+          const caret = () => { const range = document.createRange(); range.selectNodeContents(editor); range.collapse(false);
+            getSelection().removeAllRanges(); getSelection().addRange(range); };
+          caret(); editor.addEventListener('input', () => { editor.textContent = editor.textContent.replace('!', ''); caret(); });
+        });
+      });
+      assert.ok(result.error); assert.equal(result.position, 0); assert.equal(await read('editor'), 'old X'); await untouched();
+    });
+    for (const fixture of [
+      { name: 'superscript', before: '5m²', after: '5m2' },
+      { name: 'circled digit', before: 'old ①', after: 'old 1' },
+      { name: 'curly quotes', before: '“old”', after: '"old"' },
+      { name: 'em dash', before: 'old—', after: 'old--' },
+      { name: 'enclosed emoji', before: 'old ㊗️', after: 'old 祝️' }
+    ]) await check(`regression: rich text rejects changing an earlier ${fixture.name}`, async () => {
+      const result = await type('/plain', '#editor', 'X', 0, async () => {
+        await page.evaluate(fixture => {
+          editor.textContent = fixture.before;
+          const caret = () => { const range = document.createRange(); range.selectNodeContents(editor); range.collapse(false);
+            getSelection().removeAllRanges(); getSelection().addRange(range); };
+          caret(); editor.addEventListener('input', () => { editor.textContent = fixture.after + 'X'; caret(); });
+        }, fixture);
+      });
+      assert.ok(result.error); assert.equal(result.position, 0);
+      assert.equal(await read('editor'), fixture.after + 'X'); await untouched();
+    });
+    await check('regression: ProseMirror smart typography matches a real keyboard at the caret', async () => {
+      const source = '"quote" -- ...';
+      await page.goto(url + '/prosemirror');
+      await page.waitForFunction(() => window.ready === true);
+      await page.locator('.ProseMirror').click(); await page.keyboard.type(source);
+      const expected = await read();
+      const result = await type('/prosemirror', '.ProseMirror', source);
+      typed(result); assert.equal(await read(), expected); await untouched();
+    });
+    await check('regression: Slate preserves consecutive and trailing newlines', async () => {
+      const result = await type('/slate', '#editor', 'a\n\nb\n');
+      typed(result); assert.equal(await read(), 'a\n\nb\n'); await untouched();
+    });
+
     const editors = [
       { name: 'Quill 2', path: '/quill', click: '.ql-editor', document: lines => lines.join('\n') },
       { name: 'Lexical 0.21', path: '/lexical', click: '#editor', document: lines => lines.join('\n') },

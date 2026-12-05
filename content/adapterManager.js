@@ -25,6 +25,16 @@ class AdapterManager {
   }
 
   getAdapter(element = targetTracker.getTarget() || document.activeElement) {
+    // A remembered specialized editor must not bypass the ordinary-field
+    // guard when the user has since selected an unsupported form control.
+    const focused = targetTracker.activeElement?.() || document.activeElement;
+    if (!targetTracker.isOwnUI?.(focused) && focused?.matches?.('input, textarea, select') &&
+        !targetTracker.isEditable(focused)) {
+      throw new Error("Paste Typer can't type into this kind of field. Click a text field and try again.");
+    }
+    if (targetTracker.element && !targetTracker.getTarget()) {
+      throw new Error('The selected input is no longer editable. Click another input and try again.');
+    }
     if (CodeMirrorAdapter.detect(element)) return new CodeMirrorAdapter();
     if (MonacoAdapter.detect(element)) return new MonacoAdapter();
     if (CodeEditorAdapter.detect(element)) return new CodeEditorAdapter();

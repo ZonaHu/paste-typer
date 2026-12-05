@@ -305,18 +305,28 @@ const server = http.createServer((req, res) => {
     await new Promise(resolve => setTimeout(resolve, 300));
     await verify('input', 'abcNEWghi');
     console.log('PASS duplicate Start reports error and stopped session cannot leak into restart');
-    await prepare('input');
+    await prepare('textarea');
+    await worker.evaluate(tabId => chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] }, world: 'ISOLATED',
+      func: () => { pasteTyper.typoCorrectionDelay = 1000; }
+    }), tabId);
     await route({ action: 'startTyping', text: 'abcdefghij', speed: 10, typoChance: 1, targetElement: true });
     let beforeStop;
     for (let i = 0; i < 30; i++) {
-      beforeStop = await page.locator('#input').inputValue();
+      beforeStop = await page.locator('#textarea').inputValue();
       if (beforeStop !== 'abcDEFghi') break;
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     assert.notEqual(beforeStop, 'abcDEFghi');
+    // Single-line inputs intentionally never simulate typos. Use a textarea
+    // and confirm that Stop interrupts the first correction's waiting period.
+    assert.equal((await route({ action: 'getTypingProgress' })).position, 0);
     await route({ action: 'stopTyping' });
-    await new Promise(resolve => setTimeout(resolve, 450));
-    assert.equal(await page.locator('#input').inputValue(), beforeStop);
+    const stoppedText = await page.locator('#textarea').inputValue();
+    assert.equal(stoppedText, beforeStop);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    assert.equal(await page.locator('#textarea').inputValue(), stoppedText);
+    assert.equal((await route({ action: 'getTypingProgress' })).state, 'stopped');
     console.log('PASS Stop during typo correction causes no later field mutation');
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.evaluate(async () => {

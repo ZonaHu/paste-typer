@@ -9,8 +9,12 @@ class TargetTracker {
     const target = event => this._focusedWithin(event.composedPath?.()[0] || event.target);
     document.addEventListener('focusin', e => this.capture(target(e)), true);
     document.addEventListener('focusout', e => this.capture(target(e)), true);
-    document.addEventListener('selectionchange', () => this.capture(this.activeElement()));
-    document.addEventListener('keyup', e => this.capture(target(e)), true);
+    document.addEventListener('selectionchange', () => {
+      this.capture(this.activeElement(), document.hasFocus?.() === false);
+    });
+    document.addEventListener('keyup', () => {
+      this.capture(this.activeElement(), document.hasFocus?.() === false);
+    }, true);
     document.addEventListener('pointerup', e => this.capture(target(e)), true);
     this.capture(this.activeElement());
   }
@@ -83,10 +87,19 @@ class TargetTracker {
     return true;
   }
 
-  capture(element) {
-    if (!this.isEditable(element)) return;
+  capture(element, selectionOnly = false) {
+    if (this.isOwnUI(element)) return;
+    // Popup typing still updates the selected editor's native caret while its
+    // document is blurred. Preserve it without changing which frame was chosen.
+    if (selectionOnly && element !== this.element) return;
+    const editable = this.isEditable(element);
+    // An unsupported page control is still the user's latest selection. Keep
+    // it as invalid so panel focus and frame routing cannot revive an old editor.
+    if (!editable && !['INPUT', 'TEXTAREA', 'SELECT'].includes(element?.tagName)) return;
     this.element = element;
-    this.changedAt = Date.now();
+    if (!selectionOnly) this.changedAt = Date.now();
+    this.selection = null;
+    if (!editable) return;
     if (typeof element.selectionStart === 'number') {
       this.selection = { start: element.selectionStart, end: element.selectionEnd,
         direction: element.selectionDirection };

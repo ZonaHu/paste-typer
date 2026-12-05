@@ -151,6 +151,14 @@ the newline. Focus moved anywhere else, and a digit a list drops, still stop
 typing. Each check uses a fresh browser, because a managed Chrome can disable an
 unpacked extension a few seconds after loading it.
 
+The review regressions also cover rejected date/select controls followed by
+floating Start/Clear, selection across frames, manual movement between short
+fields, and page-owned `beforeinput` auto-advance. Rich-text checks preserve
+spaces, newlines, punctuation, emoji and text outside the edit; recognized
+Markdown and smart-typography rules are limited to the current edit. Slate's
+trailing-line holders and deferred redraws must still preserve exact model text.
+Code-editor focus checks must retain floating Clear and open-shadow-root input.
+
 For Monaco changes, also test a textarea-based Monaco editor in a cross-origin
 iframe: grant only the editor site's optional access, select a caret or range,
 open each UI, and verify exact text, Undo/Redo, and that another editor is untouched.

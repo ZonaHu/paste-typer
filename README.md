@@ -145,7 +145,7 @@ CodeMirror library is bundled with the extension.
 | tiptap / ProseMirror | ✅ Each newline is Shift+Enter, a line break in the same paragraph |
 | Ace, CodeMirror 5 | ✅ |
 | xterm.js terminal | Keystrokes sent, without simulated typos; check the terminal. Each line runs as a command. Clear unavailable |
-| Fields in open or closed shadow DOM (web components) | ✅ Text fields, rich text and code boxes. Ace and CodeMirror 5 only in open shadow roots |
+| Fields in open or closed shadow DOM (web components) | ✅ Native text fields and ordinary rich text. Ace and CodeMirror 5 support open roots; Monaco and CodeMirror 6 require document roots |
 | Split boxes that move focus to the next box (phone, date) | ✅ |
 
 Ordinary inputs, contenteditable fields, and supported Monaco editors verify the

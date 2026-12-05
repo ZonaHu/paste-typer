@@ -82,7 +82,6 @@ class StandardInputAdapter extends InputAdapter {
     // Split fields (phone 3-3-4, date 2-2-4) move focus to their next box
     // once one is full. Keep typing in that box, never anywhere else.
     if (this.split?.origin !== element) this.split = { origin: element, box: element };
-    this.split.box = this._nextBox(this.split.box) || this.split.box;
     return this._edit(this.split.box, char);
   }
 
@@ -96,9 +95,17 @@ class StandardInputAdapter extends InputAdapter {
   // text that overflows it stops there, never in the next field.
   _nextBox(field) {
     if (!this._isSplitBox(field) || field.value.length < field.maxLength) return null;
-    let next = field.nextElementSibling;
-    while (next && !next.matches('input, select, textarea, button') &&
-        !next.querySelector('input, select, textarea, button')) next = next.nextElementSibling;
+    let next = field.nextSibling;
+    const separator = /^[\s/().\-–—]*$/;
+    while (next && next.nodeName !== 'INPUT') {
+      // Text and simple punctuation spans separate boxes. Labels, links,
+      // headings and other controls start a different field, even if short.
+      if (next.nodeType !== Node.COMMENT_NODE && (next.nodeType === Node.TEXT_NODE
+        ? !separator.test(next.textContent)
+        : next.nodeName !== 'SPAN' || next.children.length ||
+          next.matches('[tabindex], [role], [contenteditable]') || !separator.test(next.textContent))) return null;
+      next = next.nextSibling;
+    }
     return this._isSplitBox(next) && next.type === field.type && next === targetTracker.activeElement() &&
       this._isEditableElement(next) ? next : null;
   }
@@ -132,6 +139,13 @@ class StandardInputAdapter extends InputAdapter {
     const original = this._editSelection(element, nativeField, rich);
     if (!original) { reader?.stop(); return mismatch(); }
     const markup = nativeField ? null : element.innerHTML;
+    const structures = new Set();
+    if (!nativeField) {
+      for (let node = original.startNode.nodeType === Node.ELEMENT_NODE
+        ? original.startNode : original.startNode.parentElement; node && node !== element; node = node.parentElement) {
+        if (node.matches('ol, ul, blockquote')) structures.add(node);
+      }
+    }
     let from = original.start, to = original.end;
     if (deleting) {
       // The Unicode change supplies this helper; the independent adapter also
@@ -152,24 +166,43 @@ class StandardInputAdapter extends InputAdapter {
     const expectedCaret = from + char.length;
     // A field drops keys past its maxlength. Stop instead of overfilling it.
     if (nativeField && !deleting && element.maxLength >= 0 && expectedValue.length > element.maxLength) return full();
-    // Masks and formatters (phone, date, card, case) rewrite what a person
-    // types, and rich editors turn "- " or "> " into lists and quotes. Accept
-    // their result when the letters and digits on both sides of the caret are
-    // exactly what was typed. Passwords and backspace stay strict.
+    // Native masks may reshape separators and case. Rich text stays exact;
+    // only the characters involved in a known typography rule may change.
     const fold = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const normalize = nativeField ? fold : text => text;
     const formattable = !deleting && element.type !== 'password';
     const reformatted = () => {
       if (!formattable || !available()) return false;
       const selected = this._editSelection(element, nativeField, rich), value = readValue();
       if (!selected || selected.start !== selected.end) return false;
-      const same = (text, caret) => fold(text) === fold(expectedValue) &&
-        fold(text.slice(0, caret)) === fold(expectedValue.slice(0, expectedCaret));
+      const same = (text, caret) => normalize(text) === normalize(expectedValue) &&
+        normalize(text.slice(0, caret)) === normalize(expectedValue.slice(0, expectedCaret));
       if (same(value, selected.start)) return true;
-      // "1. " turns a paragraph into a numbered list, and the typed number
-      // becomes the list's own number. Count it only for an item this edit made.
-      const list = nativeField ? null : this._newListNumber(element, original.startNode, rich);
-      return !!list && same(value.slice(0, list.at) + list.number + value.slice(list.at),
-        selected.start + (selected.start >= list.at ? list.number.length : 0));
+      if (!nativeField) {
+        const variants = char === '"' ? [[0, '“'], [0, '”']] : char === "'" ? [[0, '‘'], [0, '’']]
+          : char === '-' && previousValue.slice(0, from).endsWith('-') ? [[1, '—']]
+          : char === '.' && previousValue.slice(0, from).endsWith('..') ? [[2, '…']] : [];
+        for (const [consumed, insert] of variants) {
+          const at = from - consumed;
+          if (value === previousValue.slice(0, at) + insert + previousValue.slice(to) &&
+              selected.start === at + insert.length) return true;
+        }
+      }
+      // A trailing space can consume a Markdown marker by creating a list or
+      // quote. Account for exactly that marker, only in a new structure.
+      const marker = !nativeField && char === ' ' && original.start === original.end
+        ? this._newMarkdownMarker(element, structures, expectedValue, expectedCaret, rich) : null;
+      if (!marker) return false;
+      const restored = value.slice(0, marker.at) + marker.text + value.slice(marker.at);
+      const caret = selected.start + (selected.start >= marker.at ? marker.text.length : 0);
+      if (same(restored, caret)) return true;
+      // tiptap adds an empty paragraph after creating a list, sometimes reusing
+      // the old paragraph node. Account for exactly its extra placeholder break.
+      const trailing = marker.container.nextElementSibling;
+      return marker.container.parentElement === element && trailing === element.lastElementChild &&
+        trailing?.nodeName === 'P' && trailing.childNodes.length === 1 &&
+        trailing.firstChild.matches?.('br.ProseMirror-trailingBreak') && value.endsWith('\n') &&
+        selected.start < value.length && same(restored.slice(0, -1), caret);
     };
     // Only a form field's mask may drop a separator. A rich editor that drops
     // a space or newline would merge words or lines, so that stops typing.
@@ -192,11 +225,11 @@ class StandardInputAdapter extends InputAdapter {
     element.addEventListener('input', observeInput, true);
     const atExpectedCaret = selected => selected && selected.start === expectedCaret && selected.end === expectedCaret;
     // A box that the page left for its next box once full kept the text.
-    const advanced = () => formattable && (readValue() === expectedValue ||
+    const advanced = () => nativeField && formattable && this._isEditableElement(element) && (readValue() === expectedValue ||
       fold(readValue()) === fold(expectedValue)) && !!this._nextBox(element);
     // A field the page left once this character filled it kept the text. The
     // next character then reports that the field is full.
-    const filled = () => nativeField && !this._isSplitBox(element) && element.maxLength > 0 &&
+    const filled = () => nativeField && this._isEditableElement(element) && !this._isSplitBox(element) && element.maxLength > 0 &&
       targetTracker.activeElement() !== element && readValue() === expectedValue &&
       expectedValue.length === element.maxLength;
     const accepted = () => (available() && readValue() === expectedValue &&
@@ -206,6 +239,9 @@ class StandardInputAdapter extends InputAdapter {
         selected.startNode === original.startNode && selected.startOffset === original.startOffset &&
         selected.endNode === original.endNode && selected.endOffset === original.endOffset);
     const inspect = () => {
+      // A canceled page-owned key/beforeinput may both insert the character
+      // and advance focus. Confirm its text and destination before rejecting it.
+      if (advanced() || filled()) return 'handled';
       if (!available()) return 'changed';
       const selected = this._editSelection(element, nativeField, rich);
       const changedEdit = expectedValue !== previousValue || original.start !== original.end ||
@@ -303,6 +339,14 @@ class StandardInputAdapter extends InputAdapter {
       }));
       await Promise.resolve();
       succeeded = accepted();
+      // Slate removes its previous trailing-newline holder on React's next
+      // render task. Wait for the exact text/caret, never fold the extra line.
+      if (!nativeField && element.closest('[data-slate-editor="true"]')) {
+        for (let waited = 0; !succeeded && available() && waited < 100; waited += 10) {
+          await this._sleep(10);
+          succeeded = accepted();
+        }
+      }
     } catch {
       // No retry: an intercepted or partly accepted edit may already be visible.
     } finally {
@@ -312,7 +356,14 @@ class StandardInputAdapter extends InputAdapter {
     }
     let done = false;
     try { done = succeeded && accepted(); } finally { reader?.stop(); }
-    if (done) return { success: true };
+    if (done) {
+      // Capture only focus advance caused by this edit (including keyup).
+      // Looking again on the next keystroke could follow a user's later click.
+      if (nativeField && !deleting && this.split?.box === element) {
+        this.split.box = this._nextBox(element) || element;
+      }
+      return { success: true };
+    }
     return noLineBreak ? { success: false, error: "This editor doesn't accept Shift+Enter for a new line. Typing stopped before the line break." }
       : mismatch();
   }
@@ -337,7 +388,7 @@ class StandardInputAdapter extends InputAdapter {
   _richReader(element) {
     let snapshot = null;
     const watcher = new MutationObserver(() => { snapshot = null; });
-    watcher.observe(element, { childList: true, characterData: true, subtree: true });
+    watcher.observe(element, { childList: true, characterData: true, attributes: true, subtree: true });
     return {
       read: () => {
         if (watcher.takeRecords().length) snapshot = null;
@@ -378,6 +429,7 @@ class StandardInputAdapter extends InputAdapter {
   // (offset), and lists the runs that map offsets back to DOM points.
   _richText(element) {
     let text = '', pending = false, used = false;
+    const slate = !!element.closest('[data-slate-editor="true"]');
     // Text offset of each text node, and of each child boundary of an element.
     const runs = [], texts = new Map(), boundaries = new Map();
     const here = () => text.length + (pending ? 1 : 0);
@@ -394,11 +446,15 @@ class StandardInputAdapter extends InputAdapter {
       parent.childNodes.forEach((node, index) => {
         marks[index] = here();
         if (node.nodeType === Node.TEXT_NODE) {
+          // Slate adds one extra LF to a trailing text newline so the empty
+          // line stays visible. That holder is not part of its document text.
+          const data = slate && node.parentElement?.matches('[data-slate-string]') &&
+            node === node.parentNode.lastChild && node.data.endsWith('\n\n') ? node.data.slice(0, -1) : node.data;
           // Zero-width characters that editors (Slate) keep in empty lines
           // are not text a person sees.
-          const visible = !/^[​﻿]*$/.test(node.data);
-          if (visible) emit(node, node.data);
-          texts.set(node, { start: visible ? runs[runs.length - 1].start : here(), visible });
+          const visible = !/^[​﻿]*$/.test(data);
+          if (visible) emit(node, data);
+          texts.set(node, { start: visible ? runs[runs.length - 1].start : here(), visible, length: data.length });
         } else if (node.nodeName === 'BR') {
           if (!this._holdsLineOpen(node, element)) emit(node, '\n');
         } else if (node.nodeType === Node.ELEMENT_NODE) {
@@ -413,21 +469,27 @@ class StandardInputAdapter extends InputAdapter {
     visit(element);
     const offset = (node, at) => {
       const run = texts.get(node);
-      if (run) return run.start + (run.visible ? at : 0);
+      if (run) return run.start + (run.visible ? Math.min(at, run.length) : 0);
       return boundaries.get(node)?.[at] ?? null;
     };
     return { text, runs, offset };
   }
 
-  // The number of the numbered-list item holding the caret, and where that
-  // item starts in the text, when the caret was not in one before the edit.
-  _newListNumber(element, before, rich = () => this._richText(element)) {
-    const item = node => (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest('ol > li');
-    const current = item(targetTracker.selectionRange(element)?.startContainer);
-    if (!current || !element.contains(current) || item(before)) return null;
-    const list = current.parentElement;
-    const number = String(list.start + Array.prototype.indexOf.call(list.children, current));
-    return { number, at: rich().offset(current, 0) };
+  // Only a marker at the start of this line can become structural content.
+  // Remember ancestors before dispatch: editor redraws can detach that node.
+  _newMarkdownMarker(element, before, expected, caret, rich) {
+    const match = /(?:^|\n)([*+-]|>|\d+\.) $/.exec(expected.slice(0, caret));
+    if (!match) return null;
+    const marker = match[1], ordered = /^\d/.test(marker);
+    const node = targetTracker.selectionRange(element)?.startContainer;
+    const point = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+    const current = point?.closest(marker === '>' ? 'blockquote' : ordered ? 'ol > li' : 'ul > li');
+    if (!current || !element.contains(current)) return null;
+    const container = marker === '>' ? current : current.parentElement;
+    if (before.has(container)) return null;
+    if (ordered && container.start + Array.prototype.indexOf.call(container.children, current) !== Number.parseInt(marker, 10)) return null;
+    const text = marker + ' ', at = rich().offset(current, 0);
+    return at === caret - text.length ? { text, at, container } : null;
   }
 
   // Map text offsets back into the existing DOM without flattening its markup.

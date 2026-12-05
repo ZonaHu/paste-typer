@@ -14,10 +14,13 @@ Rich text, code and terminal editors, fields inside web components, and split ph
 - **Markdown shortcuts** — Keep typing when an editor turns "- ", "1. " or "> " into a list or quote, the same as for a person typing. An editor that drops a space or newline stops typing instead of merging words or lines.
 - **Long documents** — Read a rich editor's text once per change, so typing into a long page keeps its speed.
 - **Web components** — Type into text fields, rich text and code boxes inside open and closed shadow roots, such as Shoelace `sl-input`, instead of reporting no field or typing into another field.
-- **Split fields** — Keep typing when a phone or date field moves focus to its next box. Focus moved anywhere else still stops typing, and text longer than a field stops at the field's limit instead of spilling into the next field.
+- **Split fields** — Follow auto-advance caused by the current character, including page-owned input. Manual focus changes, labels, headings and links stop typing instead of sending remaining text to another field. Text longer than a field stops at its limit.
+- **Target isolation** — Selecting an unsupported date field or select menu also blocks Start and Clear from the floating panel, including when a previous editor was in another frame.
+- **Code-editor focus** — Ace and CodeMirror 5 stop when their input loses focus, while explicit Clear and fields in open web components retain their behavior.
+- **Verified rich text** — Detect missing spaces, line breaks, punctuation and emoji. Preserve text outside the edit; recognize smart typography only at the caret. Account for editor-owned line holders without ignoring real newlines.
 - **Plain editable boxes** — Type each newline as a line break, as Chrome does, instead of a character that shows as a space.
 
-Validated with 54 Chrome checks against pinned editor releases, 14 new Node checks, the existing acceptance (159), formatted-field (13) and split-code (25) suites, and a manual pass on 11 public editor demos. In Quill, a newline is still typed as a line-break character rather than the Enter key.
+Validated with 95 Chrome checks against pinned editor releases and 122 Node checks, including 41 Chrome and 3 Node regressions added during review. Logged-in sites still need a manual pass. In Quill, a newline is still typed as a line-break character rather than the Enter key.
 
 ## v1.2.4 — 2026-12-03
 

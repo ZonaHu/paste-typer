@@ -4,11 +4,11 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function setupWithDocument({ closedRoots = new Map() } = {}) {
+function setupWithDocument({ closedRoots = new Map(), clock = Date } = {}) {
   const listeners = {};
   const document = { activeElement: null, addEventListener(type, listener) { listeners[type] = listener; } };
   const chrome = { dom: { openOrClosedShadowRoot: element => element.shadowRoot || closedRoots.get(element) || null } };
-  const context = vm.createContext({ document, chrome, Date, getComputedStyle: element => ({ visibility: 'visible', opacity: '1', display: 'block', ...element.computedStyle }), window: { getSelection() { return { rangeCount: 0 }; } } });
+  const context = vm.createContext({ document, chrome, Date: clock, getComputedStyle: element => ({ visibility: 'visible', opacity: '1', display: 'block', ...element.computedStyle }), window: { getSelection() { return { rangeCount: 0 }; } } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../content/targetTracker.js'), 'utf8'), context);
   return { tracker: vm.runInContext('targetTracker', context), document, listeners };
 }
@@ -30,6 +30,27 @@ test('controls do not replace the remembered editor or selection', () => {
   assert.equal(editor.selectionStart, 3); assert.equal(editor.selectionEnd, 5);
   assert.equal(editor.selectionDirection, 'backward');
   assert.equal(editor.focusOptions.preventScroll, true);
+});
+test('a rejected page control invalidates the old target through floating-panel focus', () => {
+  const tracker = setup(); const editor = input();
+  const rejected = { ...input(), tagName: 'INPUT', type: 'date' };
+  tracker.capture(editor); tracker.capture(rejected);
+  assert.equal(tracker.element, rejected); assert.equal(tracker.getTarget(), null);
+  assert.equal(tracker.selection, null);
+  tracker.capture(input({ controls: true }));
+  assert.equal(tracker.element, rejected); assert.equal(tracker.getTarget(), null);
+  tracker.capture(editor); assert.equal(tracker.getTarget(), editor);
+});
+test('background caret updates preserve selection without making an old frame latest again', () => {
+  let tick = 1;
+  const { tracker, document, listeners } = setupWithDocument({ clock: { now: () => tick++ } });
+  const editor = input(); tracker.capture(editor); const selectedAt = tracker.changedAt;
+  document.hasFocus = () => false; document.activeElement = editor;
+  editor.selectionStart = editor.selectionEnd = 9;
+  listeners.keyup({ target: editor });
+  assert.equal(tracker.selection.start, 9); assert.equal(tracker.changedAt, selectedAt);
+  document.activeElement = input(); listeners.selectionchange();
+  assert.equal(tracker.element, editor); assert.equal(tracker.changedAt, selectedAt);
 });
 test('removed or read-only targets are invalidated', () => {
   const tracker = setup(); const editor = input();
