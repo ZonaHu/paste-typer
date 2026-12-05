@@ -45,6 +45,10 @@ Paste Typer types it for you. It dispatches synthetic `keydown` / `keypress` / `
 - **Google Docs and Slides support** via a canvas-editor adapter
 - **Monaco textarea-based editors**, including editors in embedded frames
 - **CodeMirror 6 editors**, using editor transactions and native undo history
+- **Rich text editors**: Quill 2, Lexical, CKEditor 5, tiptap/ProseMirror, Slate and Draft.js
+- **Ace and CodeMirror 5 code editors**, typed literally without auto-indent
+- **xterm.js web terminals**, with Enter for each newline
+- **Fields inside web components** (open and closed shadow DOM) and split phone/date boxes that move to the next box
 - **Input navigation mode** to step through editable fields on a page
 - **Zero dependencies, zero network requests** — everything runs locally
 
@@ -95,7 +99,8 @@ saved value as a percentage. Saved slider values keep that meaning: a saved 5
 still means 5%, and the corrected label now shows 5%. The default is 5% in the
 popup, floating UI and context menu. Set it to 0 for no simulated typos.
 Single-line fields are always typed without typos, so a phone, date or card
-formatter on the page can never reshape a correction.
+formatter on the page can never reshape a correction. Terminals never get
+typos either: each key runs as it arrives.
 **Text privacy** — turn off **Remember text** in either UI to delete saved source
 and keep future text only in that open panel. You can still type it normally.
 **Delete saved text** removes saved source without resetting your preferences.
@@ -136,13 +141,19 @@ CodeMirror library is bundled with the extension.
 | Google Docs / Slides canvas | Keystrokes sent; check the document |
 | Monaco textarea-based editor (including permitted iframes) | ✅ |
 | CodeMirror 6 (verified 6.36.2 and 6.41.0, including permitted iframes) | ✅ |
+| Quill 2, Lexical, CKEditor 5, Slate, Draft.js | ✅ |
+| tiptap / ProseMirror | ✅ Each newline is Shift+Enter, a line break in the same paragraph |
+| Ace, CodeMirror 5 | ✅ |
+| xterm.js terminal | Keystrokes sent, without simulated typos; check the terminal. Each line runs as a command. Clear unavailable |
+| Fields in open or closed shadow DOM (web components) | ✅ Text fields, rich text and code boxes. Ace and CodeMirror 5 only in open shadow roots |
+| Split boxes that move focus to the next box (phone, date) | ✅ |
 
 Ordinary inputs, contenteditable fields, and supported Monaco editors verify the
 observed text after each simulated input, including immediate event-handler
 responses. A detected change or rejection stops typing and retains the source
 and failure position. Later page changes cannot be verified by this check.
-Google Docs and Slides do not expose accepted canvas text safely, so their
-completion message asks you to check the document. No automatic retry rewrites
+Google Docs, Slides and terminals do not expose accepted text safely, so their
+completion message asks you to check the result. No automatic retry rewrites
 your field.
 
 ## How it works
@@ -159,6 +170,8 @@ content/
   googleDocsAdapter.js     Google Docs & Slides canvas editor
   monacoAdapter.js         Monaco keyboard/text input with temporary option suppression
   codeMirrorAdapter.js     CodeMirror 6 transactions through a document-scoped bridge
+  codeEditorAdapter.js     Ace and CodeMirror 5 literal edits through the same bridge
+  xtermAdapter.js          xterm.js terminal keystrokes, delivery unverified
   targetTracker.js         remembers the selected field and native selection
   adapterManager.js        picks the adapter for the page
 frameRouter.js             selects and addresses a single permitted frame

@@ -93,6 +93,7 @@ function engine(savedRate, sample = 0, deferred) {
     } } } });
   load(context, 'content/typoRate.js');
   load(context, 'content.js');
+  context.XtermAdapter = class {};
   return vm.runInContext('pasteTyper', context);
 }
 

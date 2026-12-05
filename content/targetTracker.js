@@ -4,25 +4,79 @@ class TargetTracker {
     this.element = null;
     this.selection = null;
     this.changedAt = 0;
-    document.addEventListener('focusin', e => this.capture(e.target), true);
-    document.addEventListener('focusout', e => this.capture(e.target), true);
-    document.addEventListener('selectionchange', () => this.capture(document.activeElement));
-    document.addEventListener('keyup', e => this.capture(e.target), true);
-    document.addEventListener('pointerup', e => this.capture(e.target), true);
-    this.capture(document.activeElement);
+    // Events from shadow roots reach the document retargeted to the host. A
+    // closed root hides even the event path, so look for its focused field.
+    const target = event => this._focusedWithin(event.composedPath?.()[0] || event.target);
+    document.addEventListener('focusin', e => this.capture(target(e)), true);
+    document.addEventListener('focusout', e => this.capture(target(e)), true);
+    document.addEventListener('selectionchange', () => this.capture(this.activeElement()));
+    document.addEventListener('keyup', e => this.capture(target(e)), true);
+    document.addEventListener('pointerup', e => this.capture(target(e)), true);
+    this.capture(this.activeElement());
+  }
+
+  // The focused element, including one inside open or closed shadow roots.
+  activeElement() {
+    return this._focusedWithin(document.activeElement);
+  }
+
+  // The selected range in a field, also inside shadow roots, where the
+  // document's selection reports only the outermost host. Composed ranges keep
+  // the exact caret; a shadow root's own selection moves a caret that follows
+  // a trailing space to before it. Set the caret with select().
+  selectionRange(element) {
+    const selection = window.getSelection(), roots = [];
+    for (let root = element?.getRootNode?.(); root?.host; root = root.host.getRootNode()) roots.push(root);
+    if (!roots.length) return selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (selection?.getComposedRanges) {
+      try { return selection.getComposedRanges({ shadowRoots: roots })[0] || null; }
+      catch { return selection.getComposedRanges(...roots)[0] || null; }
+    }
+    const inner = roots[0].getSelection?.();
+    return inner?.rangeCount ? inner.getRangeAt(0) : null;
+  }
+
+  select(range) {
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  // Content scripts may open closed shadow roots without extra permissions.
+  _focusedWithin(node) {
+    const shadow = host => host.shadowRoot || globalThis.chrome?.dom?.openOrClosedShadowRoot?.(host);
+    for (let root; node && (root = shadow(node))?.activeElement;) node = root.activeElement;
+    return node;
+  }
+
+  // closest() that continues from a shadow root to its host.
+  _closest(element, selector) {
+    for (let node = element; node; node = node.getRootNode?.().host) {
+      const match = node.closest(selector);
+      if (match) return match;
+    }
+    return null;
+  }
+
+  // Paste Typer's own floating panel.
+  isOwnUI(element) {
+    return !!element && !!this._closest(element, '#paste-typer-floating-ui');
   }
 
   isEditable(element) {
-    if (!element || !element.isConnected || element.closest('#paste-typer-floating-ui') ||
-        element.closest('[inert]') || element.matches(':disabled')) return false;
+    if (!element || !element.isConnected || this.isOwnUI(element) ||
+        this._closest(element, '[inert]') || element.matches(':disabled')) return false;
     const native = element.tagName === 'INPUT' || element.tagName === 'TEXTAREA';
     if (native ? element.readOnly || !['text', 'email', 'password', 'search', 'url', 'tel', 'number', 'textarea', ''].includes(element.type)
         : !element.isContentEditable) return false;
-    const rect = element.getBoundingClientRect();
+    // Terminals and code editors take keys through a transparent, zero-size
+    // textarea. What a person sees and clicks is the editor around it.
+    const surface = element.tagName === 'TEXTAREA' && element.closest('.xterm, .ace_editor') || element;
+    const rect = surface.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
-    const style = getComputedStyle(element);
+    const style = getComputedStyle(surface);
     if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
-    for (let current = element; current; current = current.parentElement) {
+    for (let current = surface; current; current = current.parentElement || current.parentNode?.host) {
       const computed = getComputedStyle(current);
       if (computed.display === 'none' || computed.contentVisibility === 'hidden' || Number(computed.opacity) === 0) return false;
     }
@@ -37,9 +91,13 @@ class TargetTracker {
       this.selection = { start: element.selectionStart, end: element.selectionEnd,
         direction: element.selectionDirection };
     } else {
-      const selection = window.getSelection();
-      this.selection = selection.rangeCount && element.contains(selection.anchorNode)
-        ? selection.getRangeAt(0).cloneRange() : null;
+      const range = this.selectionRange(element);
+      this.selection = null;
+      if (range && element.contains(range.startContainer) && element.contains(range.endContainer)) {
+        this.selection = document.createRange();
+        this.selection.setStart(range.startContainer, range.startOffset);
+        this.selection.setEnd(range.endContainer, range.endOffset);
+      }
     }
   }
 
@@ -54,9 +112,7 @@ class TargetTracker {
     if (typeof saved.start === 'number') {
       element.setSelectionRange(saved.start, saved.end, saved.direction);
     } else if (saved.startContainer.isConnected && saved.endContainer.isConnected) {
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(saved);
+      this.select(saved);
     }
   }
 }

@@ -14,6 +14,7 @@ function setup() {
     if (fs.existsSync(source)) vm.runInContext(fs.readFileSync(source, 'utf8'), context);
   }
   context.GoogleDocsAdapter = class { static detect() { return false; } };
+  context.XtermAdapter = class {};
   const typer = vm.runInContext('pasteTyper', context);
   Object.assign(typer, { sessionId: 1, sessionState: 'running', isTyping: true,
     currentText: 'abcdef', currentGraphemes: ['a', 'b', 'c', 'd', 'e', 'f'], currentPosition: 0, pauseChance: 0, typoChance: 0,
@@ -181,4 +182,13 @@ test('Stop cancels undispatched Clear deletion after an inner helper delay', asy
   while (delays.length) { delays.shift().resolve(); await state.drain(); }
   await canceled; await stopping;
   assert.equal(state.element.value, 'OLD');
+});
+
+test('Terminals never get simulated typos: every key reaches the program', () => {
+  const state = setup();
+  state.typer.targetElement = { tagName: 'TEXTAREA' };
+  state.typer.currentAdapter = {};
+  assert.equal(state.typer.shouldMakeTypo('a'), true, 'an ordinary textarea keeps typos');
+  state.typer.currentAdapter = new state.context.XtermAdapter();
+  assert.equal(state.typer.shouldMakeTypo('a'), false);
 });

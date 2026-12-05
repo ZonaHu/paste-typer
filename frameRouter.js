@@ -6,7 +6,8 @@ const PT_CONTENT_FILES = [
   'content/inputAdapter.js', 'content/targetTracker.js',
   'content/googleDocsAdapter.js', 'content/standardInputAdapter.js',
   'content/splitCodeInputAdapter.js',
-  'content/monacoAdapter.js', 'content/codeMirrorAdapter.js', 'content/adapterManager.js', 'floating-ui.js', 'content.js'
+  'content/monacoAdapter.js', 'content/codeMirrorAdapter.js', 'content/codeEditorAdapter.js', 'content/xtermAdapter.js',
+  'content/adapterManager.js', 'floating-ui.js', 'content.js'
 ];
 
 class FrameRouter {
@@ -377,8 +378,68 @@ function isCodeMirrorCharacter(text) {
     Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)).length === 1;
 }
 
+// Ace and CodeMirror 5 keep their editor object on the editor element, out of
+// reach of isolated content scripts. Edit literally through that object, like
+// the CodeMirror 6 bridge, and confirm the exact result before reporting it.
+async function editCodeEditor(token, operation, text) {
+  try {
+    // Follow the marked shadow hosts from the document down to the editor. A
+    // closed shadow root cannot be entered from the page's world.
+    const marked = (root, selector, attribute) => Array.from(root.querySelectorAll(selector))
+      .filter(element => element.getAttribute(attribute) === token);
+    let root = document;
+    for (let hosts; (hosts = marked(root, '[data-paste-typer-host]', 'data-paste-typer-host')).length;) {
+      if (hosts.length !== 1) return { success: false, error: 'Cannot access the selected code editor. No text was inserted.' };
+      if (!hosts[0].shadowRoot) return { success: false, error: 'This code editor is inside a closed web component, which Paste Typer cannot reach. No text was inserted.' };
+      root = hosts[0].shadowRoot;
+    }
+    const matches = marked(root, 'textarea', 'data-paste-typer-target');
+    const element = matches.length === 1 && matches[0].isConnected ? matches[0] : null;
+    const aceRoot = element?.closest('.ace_editor'), ace = aceRoot?.env?.editor;
+    const cmRoot = element?.closest('.CodeMirror'), cm = cmRoot?.CodeMirror;
+    let editor = null;
+    if (ace && ace.container === aceRoot && ace.textInput?.getElement?.() === element) {
+      const doc = ace.session.doc, Range = ace.getSelectionRange().constructor;
+      editor = { readOnly: () => ace.getReadOnly(), value: () => ace.getValue(), focus: () => ace.focus(),
+        newline: doc.getNewLineCharacter(),
+        selection: () => { const range = ace.getSelectionRange(); return [doc.positionToIndex(range.start), doc.positionToIndex(range.end)]; },
+        replace: (from, to, insert) => {
+          const start = doc.indexToPosition(from), end = doc.indexToPosition(to);
+          const caret = ace.session.replace(new Range(start.row, start.column, end.row, end.column), insert);
+          ace.selection.setRange(new Range(caret.row, caret.column, caret.row, caret.column));
+        } };
+    } else if (cm && cm.getWrapperElement() === cmRoot && cm.getInputField() === element) {
+      editor = { readOnly: () => !!cm.getOption('readOnly'), value: () => cm.getValue(), focus: () => cm.focus(),
+        newline: cm.lineSeparator(),
+        selection: () => [cm.indexFromPos(cm.getCursor('from')), cm.indexFromPos(cm.getCursor('to'))],
+        replace: (from, to, insert) => {
+          cm.replaceRange(insert, cm.posFromIndex(from), cm.posFromIndex(to), insert ? '+input' : '+delete');
+          cm.setCursor(cm.posFromIndex(from + insert.length));
+        } };
+    }
+    if (!editor) return { success: false, error: 'Cannot access the selected code editor. No text was inserted.' };
+    if (editor.readOnly()) return { success: false, error: 'The selected code editor is not editable.' };
+    if (operation === 'focus') { editor.focus(); return { success: true }; }
+    const before = editor.value();
+    let [from, to] = operation === 'clear' ? [0, before.length] : editor.selection();
+    if (operation === 'backspace' && from === to) {
+      const graphemes = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(before.slice(0, to)));
+      from = graphemes.length ? graphemes[graphemes.length - 1].index : to;
+    }
+    const insert = operation === 'type' ? text.replace(/\n/g, editor.newline) : '';
+    editor.replace(from, to, insert);
+    await Promise.resolve();
+    const [start, end] = editor.selection();
+    return element.isConnected && editor.value() === before.slice(0, from) + insert + before.slice(to) &&
+      start === from + insert.length && end === start ? { success: true }
+      : { success: false, error: 'The selected code editor did not accept the requested edit.' };
+  } catch (error) {
+    return { success: false, error: error.message || 'Code editor input failed.' };
+  }
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action !== 'ptCodeMirrorInput') return;
+  if (!['ptCodeMirrorInput', 'ptCodeEditorInput'].includes(request.action)) return;
   if (!sender.tab || !sender.documentId || !/^(https?:|about:)/.test(sender.url || '') ||
       typeof request.token !== 'string' || !request.token || request.token.length > 128 ||
       !['focus', 'type', 'backspace', 'clear'].includes(request.operation) ||
@@ -387,9 +448,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // caller-provided tab/frame IDs never route edits into a different document.
   chrome.scripting.executeScript({
     target: { tabId: sender.tab.id, documentIds: [sender.documentId] },
-    world: 'MAIN', func: editCodeMirror, args: [request.token, request.operation, request.text || '']
+    world: 'MAIN', func: request.action === 'ptCodeEditorInput' ? editCodeEditor : editCodeMirror,
+    args: [request.token, request.operation, request.text || '']
   }).then(results => sendResponse(results[0]?.result ||
-    { success: false, error: 'The selected CodeMirror editor is no longer available.' }))
+    { success: false, error: 'The selected editor is no longer available.' }))
     .catch(error => sendResponse({ success: false, error: error.message }));
   return true;
 });

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Rich text, code and terminal editors, fields inside web components, and split phone/date boxes accept typed text.
+
+### 💡 Enhancements
+- **Terminals** — Type into xterm.js terminals, with Enter for each newline and no simulated typos, since each key runs as it arrives. A terminal cannot confirm what its program received, so completion says to check the result.
+- **Code editors** — Type code literally into Ace and CodeMirror 5, without auto-indent or paired characters, also inside open shadow roots.
+
+### 🧰 Fixes
+- **Rich editors** — Type full text, line breaks and typo corrections into Quill 2, Lexical, CKEditor 5, tiptap, ProseMirror, Slate and Draft.js instead of stopping after the first character.
+- **Line breaks in tiptap and ProseMirror** — Type each newline as Shift+Enter, a line break inside the same paragraph or list item, so chat boxes that send on Enter never send part of the text. Editors without Shift+Enter stop before the line break with a clear message.
+- **Markdown shortcuts** — Keep typing when an editor turns "- ", "1. " or "> " into a list or quote, the same as for a person typing. An editor that drops a space or newline stops typing instead of merging words or lines.
+- **Long documents** — Read a rich editor's text once per change, so typing into a long page keeps its speed.
+- **Web components** — Type into text fields, rich text and code boxes inside open and closed shadow roots, such as Shoelace `sl-input`, instead of reporting no field or typing into another field.
+- **Split fields** — Keep typing when a phone or date field moves focus to its next box. Focus moved anywhere else still stops typing, and text longer than a field stops at the field's limit instead of spilling into the next field.
+- **Plain editable boxes** — Type each newline as a line break, as Chrome does, instead of a character that shows as a space.
+
+Validated with 54 Chrome checks against pinned editor releases, 14 new Node checks, the existing acceptance (159), formatted-field (13) and split-code (25) suites, and a manual pass on 11 public editor demos. In Quill, a newline is still typed as a line-break character rather than the Enter key.
+
 ## v1.2.4 — 2026-12-03
 
 Phone, date and card fields that format as you type accept typed text again, and typing never goes to a field you didn't pick.
