@@ -154,6 +154,7 @@ const server = http.createServer((req, res) => {
       await panel.locator('#elementInfo').filter({ hasText: 'not editable' }).waitFor();
       assert.doesNotMatch(await panel.locator('#elementInfo').innerText(), /Find Input Fields/);
       await panel.locator('#rememberText').uncheck();
+      await panel.locator('#status').filter({ hasText: 'Text will no longer be saved' }).waitFor();
       await panel.locator('#textInput').fill('My draft');
       await panel.locator('#typoChanceSlider').fill('0');
       await panel.getByRole('button', {name: 'Navigate', exact: true}).click();
