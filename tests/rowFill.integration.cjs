@@ -54,10 +54,16 @@ const server = http.createServer((req, res) => { res.setHeader('Content-Type', '
     const panel = await opened;
     const upload = () => panel.locator('#file').setInputFiles({ name:'rows.csv', mimeType:'text/csv',
       buffer:Buffer.from('Name,Summary,Unused\r\nIris,"Two, words",skip\r\nJosé,丝😀,skip\r\nLéa,,skip\r\n') });
+    await page.locator('form').evaluate(form => {
+      form.insertAdjacentHTML('beforeend',
+        '<div contenteditable="true" aria-label="Document body"><p data-block-id="one">Keep this block</p></div>');
+    });
     await upload();
     const map = panel.locator('#mapping select');
     await map.nth(0).selectOption({ label:'First name' }); await map.nth(1).selectOption({ label:'Notes' });
     assert.ok(!(await map.first().innerText()).includes('Password'));
+    assert.equal(await map.first().getByRole('option', { name: 'Document body' }).count(), 0,
+      'whole-field replacement must exclude block editors');
     await panel.locator('#saveMap').click();
     const fill = panel.locator('#fillRow');
     const done = async n => { await fill.click(); await panel.locator('#status').filter({hasText:'Filled row '+n+' of 3'}).waitFor(); };
@@ -149,6 +155,45 @@ const server = http.createServer((req, res) => { res.setHeader('Content-Type', '
     await panel.getByRole('button',{name:'Fill row 1',exact:true}).click();
     await panel.locator('#status').filter({hasText:'Filled row 1 of 1'}).waitFor();
     assert.equal(await page.locator('input[type=email]').inputValue(), 'new@example.invalid');
+    // Accessible names can refer to the current value, even to the editable element itself.
+    await page.locator('form').evaluate(form => {
+      form.insertAdjacentHTML('beforeend',
+        '<div id="comment" contenteditable="true" aria-labelledby="comment"><span id="commentText">Private note</span></div>' +
+        '<input name="reference" aria-labelledby="commentText">');
+    });
+    await panel.locator('#editMap').click();
+    await map.first().waitFor();
+    assert.ok(!(await map.first().innerText()).includes('Private note'), 'editable text must stay out of field labels');
+    await map.nth(0).selectOption({ label: 'comment' });
+    await map.nth(1).selectOption({ label: 'reference' });
+    await panel.locator('#saveMap').click();
+    await fill.waitFor();
+    assert.ok(!JSON.stringify(await worker.evaluate(() => chrome.storage.local.get(null))).includes('Private note'),
+      'saved field identifiers must exclude current form values');
+    // A page can reuse the same DOM node for another field during an edit.
+    await panel.locator('#file').setInputFiles({ name: 'candidate.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Candidate\nAna') });
+    await map.first().selectOption({ label: 'First name' });
+    await panel.locator('#saveMap').click();
+    for (const event of ['focus', 'beforeinput', 'keydown']) {
+      await page.reload();
+      const field = page.locator('form input').first();
+      await field.evaluate((el, event) => {
+        if (event === 'keydown') el.addEventListener('beforeinput', e => {
+          if (e.inputType === 'insertReplacementText') e.preventDefault();
+        });
+        el.addEventListener(event, () => {
+          if (event === 'beforeinput') el.name = 'different-field';
+          else el.type = 'password';
+        }, { once: true });
+      }, event);
+      await fill.click();
+      await panel.locator('#controls:enabled').waitFor();
+      assert.equal(await field.inputValue(), '', 'a changed target must receive no write after ' + event);
+      assert.equal(await panel.locator('#status').getAttribute('data-error'), 'true');
+      assert.match(await panel.locator('#status').innerText(), /Candidate/);
+      assert.equal(await fill.innerText(), 'Fill row 1');
+    }
     console.log('PASS toolbar, saved mapping, fast inputs, grapheme fallback, empty cells, preflight, page binding and retry');
   } finally { await context?.close(); server.close(); fs.rmSync(temp,{recursive:true,force:true}); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

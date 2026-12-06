@@ -99,8 +99,9 @@ A mapped empty cell clears its field. Use **Skip this column** to leave a field 
 
 The row window supports visible text inputs, textareas, and editable text regions
 in the main page. Ordinary inputs take the full value first. A field that rejects
-that change can receive individual keystrokes. Passwords are excluded. Keep the
-row window open while you work. Imported rows stay in its memory, and **Forget
+that change can receive individual keystrokes. Password fields and block document
+editors are excluded. Use **Stop filling** in the row window or the Stop shortcut
+on the form tab to interrupt a row. Keep the row window open while you work. Imported rows stay in its memory, and **Forget
 saved mapping** removes the column-to-field mapping stored on this device.
 
 **Floating UI** — open it from the popup when you need the controls to stay visible while you work.

@@ -13,6 +13,12 @@ async function prepare() {
   return doc;
 }
 async function command(doc, request) {
+  if (request.action !== 'list') {
+    const reply = await chrome.runtime.sendMessage({ action: 'ptRows', tabId,
+      documentId: doc.documentId, request: { ...request, page } });
+    if (!reply || reply.error) throw new Error(reply?.error || 'The form changed. Retry this row.');
+    return reply;
+  }
   const [reply] = await chrome.scripting.executeScript({ target: { tabId, documentIds: [doc.documentId] },
     func: editMappedRow, args: [{ ...request, page }] });
   if (!reply?.result || reply.result.error)

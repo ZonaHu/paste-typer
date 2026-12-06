@@ -57,8 +57,12 @@ class PasteTyper {
       if (request.action === 'getTargetInfo') {
         sendResponse({ hasTarget: !!targetTracker.getTarget() || GoogleDocsAdapter.detect(),
           invalidTarget: !!targetTracker.element && !targetTracker.getTarget(),
-          changedAt: targetTracker.changedAt, focused: document.hasFocus(),
+          changedAt: targetTracker.changedAt, focused: document.hasFocus(), isFillingRow: !!this.rowFillToken,
           isTyping: this.isTyping || this.startingSession != null || this.clearingSession != null || !!this.pendingInput || !!this.rowFillToken });
+      } else if (request.action === 'fillMappedRow') {
+        editMappedRow(request).then(sendResponse);
+      } else if (request.action === 'stopMappedRow') {
+        this.stopMappedRow(request.token).then(() => sendResponse({ success: true }));
       } else if (request.action === 'startTyping') {
         // Update typoChance if provided
         if (request.typoChance !== undefined) {
@@ -716,7 +720,17 @@ class PasteTyper {
     return bestElement;
   }
 
+  async stopMappedRow(token) {
+    if (!this.rowFillToken || token !== this.rowFillToken) return;
+    this.rowFillStopped = true;
+    await this.rowFillDone;
+  }
+
   async stopTyping() {
+    if (this.rowFillToken) {
+      await this.stopMappedRow(this.rowFillToken);
+      return;
+    }
     const sessionId = ++this.sessionId;
     this.clearingSession = null;
     this.startingSession = null;
@@ -746,6 +760,17 @@ class PasteTyper {
       this.isPaused = false;
       this.sessionState = 'running';
     }
+  }
+
+  isProtectedBlockEditor(element) {
+    // Choosing the whole editing host can also select other blocks or the page title.
+    const hostname = (globalThis.location?.hostname || '').toLowerCase();
+    const notionPage = hostname === 'notion.so' || hostname.endsWith('.notion.so') ||
+      hostname === 'notion.com' || hostname.endsWith('.notion.com') ||
+      hostname === 'notion.site' || hostname.endsWith('.notion.site');
+    return element && (notionPage || (element.isContentEditable &&
+      (element.closest('.notion-page-content, [data-block-id], [data-content-editable-root="true"]') ||
+        element.querySelector('[contenteditable], [data-block-id]'))));
   }
 
   async resetTyping() {
@@ -837,16 +862,7 @@ class PasteTyper {
       debug.log('Using best editable element:', elementToClear);
     }
 
-    // Block-based editors can interpret synthetic Ctrl+A/Delete as a page-wide
-    // operation. A contenteditable block is not proof that Clear is confined to
-    // that block; Notion can include the page title in its selection.
-    const hostname = (globalThis.location?.hostname || '').toLowerCase();
-    const notionPage = hostname === 'notion.so' || hostname.endsWith('.notion.so') ||
-      hostname === 'notion.com' || hostname.endsWith('.notion.com') ||
-      hostname === 'notion.site' || hostname.endsWith('.notion.site');
-    if (elementToClear && (notionPage || (elementToClear.isContentEditable &&
-        (elementToClear.closest('.notion-page-content, [data-block-id], [data-content-editable-root="true"]') ||
-          elementToClear.querySelector('[contenteditable], [data-block-id]'))))) {
+    if (this.isProtectedBlockEditor(elementToClear)) {
       throw new Error('Clear is unavailable in this block-based editor because it could delete other blocks or the page title. Select and delete the intended text using the editor.');
     }
 

@@ -52,6 +52,7 @@ Row filling has a disposable Chrome test for column mapping, direct input, typed
 
 ```bash
 PT_TEST_DEPS=/path/to/test-deps node tests/rowFill.integration.cjs
+PT_TEST_DEPS=/path/to/test-deps node tests/rowSession.integration.cjs
 ```
 
 Navigate has a disposable Chrome regression for field filtering, nested rich-text
