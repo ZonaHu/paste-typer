@@ -68,7 +68,10 @@ git clone https://github.com/ZonaHu/paste-typer.git
 
 ## Usage
 
-**Popup** — click the toolbar icon, load from clipboard or type text, click an input field on the page, hit Start.
+**Popup** — click the field where you want the text to go, then open Paste Typer
+from the toolbar. Choose **Clipboard** or enter your text, then click **Start**.
+If the popup is already open, use **Navigate**, choose the field, and click
+**Select**. You can then start typing without closing the popup.
 
 Start inserts at your caret or replaces only selected text, preserving the rest
 of the field. **Clear entire field** explicitly deletes all content in the selected field.
