@@ -58,7 +58,7 @@ class PasteTyper {
         sendResponse({ hasTarget: !!targetTracker.getTarget() || GoogleDocsAdapter.detect(),
           invalidTarget: !!targetTracker.element && !targetTracker.getTarget(),
           changedAt: targetTracker.changedAt, focused: document.hasFocus(),
-          isTyping: this.isTyping || this.startingSession != null || this.clearingSession != null || !!this.pendingInput });
+          isTyping: this.isTyping || this.startingSession != null || this.clearingSession != null || !!this.pendingInput || !!this.rowFillToken });
       } else if (request.action === 'startTyping') {
         // Update typoChance if provided
         if (request.typoChance !== undefined) {
@@ -413,6 +413,7 @@ class PasteTyper {
   }
 
   async startTyping(text, useActiveElement = true) {
+    if (this.rowFillToken) throw new Error('A row is being filled. Stop it or wait before starting.');
     if (this.clearingSession != null) throw new Error('Clear is still in progress. Stop it or wait before starting.');
     if (this.isTyping || this.startingSession != null) {
       throw new Error('Typing is already running. Stop the current session first.');
@@ -748,6 +749,7 @@ class PasteTyper {
   }
 
   async resetTyping() {
+    if (this.rowFillToken) throw new Error('A row is being filled. Stop it or wait before clearing.');
     if (this.clearingSession != null) throw new Error('Clear is already in progress.');
     this.requireRecoveryTarget();
     const stopping = this.stopTyping();

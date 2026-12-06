@@ -1,6 +1,6 @@
 # Paste Typer — Privacy Policy
 
-_Last updated: 2026-11-23_
+_Last updated: 2026-12-06_
 
 Paste Typer is a Chrome extension that types clipboard text character-by-character
 into web forms. This policy describes what data the extension handles.
@@ -29,6 +29,13 @@ and only for the feature you invoke:
   saved source and clears it from open controls without changing Remember text,
   speed, typo rate, or floating position. Neither action erases text already typed
   into a website or stops a running typing session.
+- **Fill rows** reads the CSV or TSV file you select. Its rows and current position
+  stay in the row window's memory. Clicking **Fill row** sends only that row's mapped
+  values to the bound form for entry. Closing the window discards the imported rows.
+  Clicking **Use this mapping** saves column names and field identifiers in
+  `chrome.storage.local`, under a hash of the page URL and column headers.
+  **Forget saved mapping** deletes that mapping. The site receives form values
+  as if you had entered them in its fields.
 - **Your speed / typo-rate slider settings** — stored in `chrome.storage.local`.
 - **The floating UI's last on-screen position** — stored in `chrome.storage.local`.
 - **The currently focused element on the active tab** — read only to know where

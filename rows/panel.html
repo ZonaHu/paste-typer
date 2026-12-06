@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fill rows · Paste Typer</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+    body { max-width: 38rem; margin: 0 auto; padding: 1.25rem; }
+    h1 { font-size: 1.55rem; margin: 0; } h2 { font-size: 1rem; }
+    #site, .hint { color: GrayText; font-size: .9rem; }
+    section { margin-top: 1.25rem; } fieldset { border: 0; padding: 0; margin: 0; }
+    label { display: block; margin: .55rem 0; }
+    select, input, button { font: inherit; max-width: 100%; }
+    select { width: 100%; padding: .3rem; } button { padding: .4rem .7rem; cursor: pointer; }
+    button.primary { background: #2457bb; color: white; border: 1px solid #2457bb; border-radius: .3rem; }
+    button:disabled { opacity: .55; cursor: default; } #rowNumber { width: 5rem; }
+    #status { overflow-wrap: anywhere; } #status[data-error="true"] { color: light-dark(#a12424,#ff9595); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Fill rows</h1>
+  <div id="site"></div>
+  <fieldset id="controls" disabled>
+    <section><label for="file">Spreadsheet file (CSV or TSV with headers)</label>
+      <input type="file" id="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></section>
+    <section id="setup" hidden><h2>Match columns to fields</h2>
+      <div id="mapping"></div>
+      <button id="saveMap" class="primary">Use this mapping</button></section>
+    <section id="run" hidden>
+      <label>Row <input id="rowNumber" type="number" min="1" step="1"> <span id="rowCount"></span></label>
+      <p id="preview"></p>
+      <button class="primary" id="fillRow">Fill row</button>
+      <button id="editMap">Edit mapping</button>
+    </section>
+    <button id="forget" hidden>Forget saved mapping</button>
+  </fieldset>
+  <button id="stop" hidden>Stop filling</button>
+  <p id="status" role="status" aria-live="polite"></p>
+  <script src="table.js"></script><script src="fields.js"></script><script src="panel.js"></script>
+</body></html>

@@ -90,6 +90,19 @@ Choose or change the binding at `chrome://extensions/shortcuts` if the suggested
 key is already in use. It works while Chrome has focus; it does not stop sessions
 in other tabs.
 
+**Fill rows** opens a separate window for the current form. Import a CSV or TSV with
+a header row, choose a field for each column you want to use, then click **Use this mapping**.
+Click **Fill row** once per record and review the form before submitting it yourself.
+The button advances after every mapped value matches. If a field changes or rejects
+input, the window identifies the column and keeps the current row available for retry.
+A mapped empty cell clears its field. Use **Skip this column** to leave a field alone.
+
+The row window supports visible text inputs, textareas, and editable text regions
+in the main page. Ordinary inputs take the full value first. A field that rejects
+that change can receive individual keystrokes. Passwords are excluded. Keep the
+row window open while you work. Imported rows stay in its memory, and **Forget
+saved mapping** removes the column-to-field mapping stored on this device.
+
 **Floating UI** — open it from the popup when you need the controls to stay visible while you work.
 
 **Support development** — Paste Typer remains free. If it helps you, the optional
