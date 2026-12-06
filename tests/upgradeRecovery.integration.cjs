@@ -27,7 +27,9 @@ function installCurrentCopy() {
       fs.copyFileSync(path.join(root, entry.name), path.join(extension, entry.name));
     }
   }
-  fs.cpSync(path.join(root, 'content'), path.join(extension, 'content'), { recursive: true });
+  for (const dir of ['content', 'rows']) {
+    fs.cpSync(path.join(root, dir), path.join(extension, dir), { recursive: true });
+  }
   grantFixtureOrigin();
 }
 (async () => {
@@ -281,6 +283,21 @@ function installCurrentCopy() {
       await worker.evaluate(settings => chrome.storage.local.set({ pasteTyperSettings: settings }), legacySettings);
       console.log(`PASS ${kind} page: Navigate, exact Start, Stop, Floating Start and saved settings`);
     }
+    const rowPage = await context.newPage();
+    await rowPage.goto(url + '?upgraded-row');
+    const rows = await context.newPage();
+    await rows.goto(`chrome-extension://${id}/rows/panel.html#${await findTab(rowPage.url())}`);
+    await rows.locator('#file:enabled').setInputFiles({ name: 'upgrade.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Name\nRenée') });
+    await rows.locator('#mapping select').selectOption({ label: 'input' });
+    await rows.locator('#saveMap').click();
+    await rows.locator('#fillRow').click();
+    await rows.locator('#status').filter({ hasText: 'Filled row 1 of 1' }).waitFor();
+    assert.equal(await rowPage.locator('#input').inputValue(), 'Renée');
+    assert.equal(await rowPage.locator('#other').inputValue(), 'UNTOUCHED');
+    const stored = await worker.evaluate(() => chrome.storage.local.get('pasteTyperSettings'));
+    assert.equal(stored.pasteTyperSettings.text, legacySettings.text);
+    console.log('PASS upgraded installation fills a mapped row and preserves the saved draft');
     console.log('ENVIRONMENT', JSON.stringify({ chrome: context.browser().version(), os: os.platform(), release: os.release(), from: oldRef, oldVersion, to: manifest.version }));
     console.log('NOT TESTED: real Web Store update; permission-disabled installation recovery.');
   } finally {

@@ -13,6 +13,7 @@ const PT_CONTENT_FILES = [
 class FrameRouter {
   constructor() {
     this.pending = new Map();
+    this.edits = new Map();
     this.selections = new Map();
     chrome.tabs.onRemoved?.addListener(tabId => {
       this.selections.delete(tabId);
@@ -150,7 +151,65 @@ class FrameRouter {
   }
 
   async route(tabId, message, preferredFrameId) {
+    const active = this.edits.get(tabId);
+    if (active?.action === 'fillMappedRow' &&
+        (message.action === 'stopTyping' || message.action === 'stopMappedRow' && message.token === active.token)) {
+      active.stopped = true;
+      if (active.sent) {
+        await chrome.tabs.sendMessage(tabId, { action: 'stopMappedRow', token: active.token },
+          { documentId: active.documentId }).catch(() => {}); // The document may already have gone away.
+      } else if (message.action === 'stopTyping') {
+        // The pending row may still be discovering a session in an iframe.
+        // The tab shortcut stops that session too. The row window only cancels its own token.
+        await this.dispatch(tabId, message);
+      }
+      await active.done.catch(() => {});
+      return { success: true };
+    }
+    if (active && message.action === 'stopTyping') {
+      active.stopped = true;
+      if (active.sent) {
+        await chrome.tabs.sendMessage(tabId, message, active.target);
+      } else {
+        // This admission may still be discovering an earlier ordinary session.
+        await this.dispatch(tabId, message, preferredFrameId);
+      }
+      if (this.edits.get(tabId) === active) this.edits.delete(tabId);
+      return { success: true };
+    }
+    const edit = ['startTyping', 'resetTyping', 'fillMappedRow'].includes(message.action);
+    if (!edit) return this.dispatch(tabId, message, preferredFrameId);
+    if (active) throw new Error('Another edit is already running. Stop it or wait before starting.');
+    // Reserve the tab before probing its frames. Two simultaneous starts must
+    // not both see it idle and then edit different documents.
+    const run = { action: message.action, token: message.token, documentId: message.documentId };
+    this.edits.set(tabId, run);
+    try {
+      run.done = this.dispatch(tabId, message, preferredFrameId, run);
+      return await run.done;
+    } finally {
+      if (this.edits.get(tabId) === run) this.edits.delete(tabId);
+    }
+  }
+
+  async dispatch(tabId, message, preferredFrameId, run) {
     const { available, docsInputSinkFrameIds } = await this.prepare(tabId);
+    if (message.action === 'fillMappedRow' || message.action === 'stopMappedRow') {
+      const top = available.find(frame => frame.frameId === 0 && frame.documentId === message.documentId);
+      if (!top || top.url !== message.page) throw new Error('Return to the original form page and retry.');
+      const target = { documentId: top.documentId };
+      if (message.action === 'fillMappedRow') {
+        if (run.stopped) throw new Error('Row stopped. Review the form before retrying.');
+        if (available.some(frame => frame.info.isTyping)) throw new Error('Another edit is in progress.');
+        await chrome.scripting.executeScript({ target: { tabId, documentIds: [top.documentId] }, files: ['rows/fields.js'] });
+        if (run.stopped) throw new Error('Row stopped. Review the form before retrying.');
+        run.sent = true;
+      }
+      return chrome.tabs.sendMessage(tabId, message, target);
+    }
+    if (message.action === 'resetTyping' && available.some(candidate => candidate.info.isFillingRow)) {
+      throw new Error('A row is being filled. Stop it or wait before clearing.');
+    }
     if (message.action === 'startTyping' && available.some(candidate => candidate.info.isTyping)) {
       throw new Error('Typing is already running. Stop it before selecting another editor.');
     }
@@ -194,8 +253,13 @@ class FrameRouter {
     if (!frame) throw new Error('The selected frame is no longer available. Reopen Paste Typer.');
     // documentId prevents a navigation between probe and command from typing
     // into a different document that happens to reuse the same frameId.
-    return chrome.tabs.sendMessage(tabId, message,
-      frame.documentId ? { documentId: frame.documentId } : { frameId: frame.frameId });
+    const target = frame.documentId ? { documentId: frame.documentId } : { frameId: frame.frameId };
+    if (run) {
+      if (run.stopped) throw new Error('The edit was stopped.');
+      run.sent = true;
+      run.target = target;
+    }
+    return chrome.tabs.sendMessage(tabId, message, target);
   }
 }
 
@@ -472,6 +536,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'ptRows') {
+    if (sender.url?.split('#')[0] !== chrome.runtime.getURL('rows/panel.html') ||
+        !Number.isInteger(request.tabId) || !request.documentId) return;
+    const action = { fill: 'fillMappedRow', stop: 'stopMappedRow' }[request.request?.action];
+    if (action !== 'fillMappedRow' && action !== 'stopMappedRow') return;
+    frameRouter.route(request.tabId, { ...request.request, action, documentId: request.documentId })
+      .then(sendResponse).catch(error => sendResponse({ error: error.message }));
+    return true;
+  }
   if (!['ptRoute', 'ptPrepare'].includes(request.action)) return;
   const extensionPage = sender.url && sender.url.startsWith(chrome.runtime.getURL(''));
   if (request.action === 'ptPrepare' && !extensionPage) return;

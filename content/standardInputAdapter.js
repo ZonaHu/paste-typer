@@ -5,8 +5,9 @@
  */
 
 class StandardInputAdapter extends InputAdapter {
-  constructor() {
+  constructor(acceptsTarget) {
     super();
+    this.acceptsTarget = acceptsTarget;
   }
 
   /**
@@ -546,7 +547,7 @@ class StandardInputAdapter extends InputAdapter {
    * 检查元素是否可编辑
    */
   _isEditableElement(element) {
-    return targetTracker.isEditable(element);
+    return targetTracker.isEditable(element) && (!this.acceptsTarget || this.acceptsTarget(element));
   }
 
   /**

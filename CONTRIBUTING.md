@@ -48,6 +48,13 @@ Run the frame routing and selection regression checks with Node.js:
 node --test tests/*.test.cjs
 ```
 
+Row filling has a disposable Chrome test for column mapping, direct input, typed fallback and retry:
+
+```bash
+PT_TEST_DEPS=/path/to/test-deps node tests/rowFill.integration.cjs
+PT_TEST_DEPS=/path/to/test-deps node tests/rowSession.integration.cjs
+```
+
 Navigate has a disposable Chrome regression for field filtering, nested rich-text
 editors, selected-field preference, dynamic page changes, the popup-to-typing
 flow, and Chrome Web Store restrictions:

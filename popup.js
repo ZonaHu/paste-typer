@@ -96,6 +96,8 @@ class PopupController {
       });
     }
 
+    document.getElementById('openRows')?.addEventListener('click', () => this.openRowWindow());
+
     this.loadClipboardButton.addEventListener('click', () => {
       this.loadFromClipboard();
     });
@@ -148,6 +150,19 @@ class PopupController {
       this.textVersion++;
       this.saveSettings('text');
     });
+  }
+
+  async openRowWindow() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const panelUrl = chrome.runtime.getURL('rows/panel.html');
+      const url = panelUrl + '#' + tab.id;
+      const panels = await chrome.tabs.query({ url: panelUrl + '*' });
+      const existing = panels.find(panel => panel.url === url);
+      if (existing) await chrome.windows.update(existing.windowId, { focused: true });
+      else await chrome.windows.create({ url, type: 'popup', width: 480, height: 650 });
+      window.close();
+    } catch (error) { this.showStatus(error.message, 'error'); }
   }
 
   async loadFromClipboard() {
