@@ -67,6 +67,9 @@ function setup(kind) {
   controller.setupEventListeners();
   controller.settingsReady = controller.loadSettings();
   return { controller, releaseSettings, saved: () => saved,
+    focusSource() {
+      (kind === 'popup' ? context.document : root).activeElement = controller.textInput;
+    },
     async edit(text) {
       controller.textInput.value = text;
       controller.textInput.listeners.get('input')({ isTrusted: true });
@@ -80,6 +83,22 @@ function setup(kind) {
 }
 
 for (const kind of ['popup', 'floating']) {
+  test(`${kind} keeps the pending edit clear when focus precedes the remembered source`, async () => {
+    const state = setup(kind);
+    state.focusSource();
+    state.releaseSettings();
+    await state.settle();
+    assert.equal(state.controller.textInput.value, '');
+    assert.equal(state.saved().text, 'old source', 'focusing alone does not erase the remembered draft');
+  });
+
+  test(`${kind} restores a remembered source when the editor is untouched`, async () => {
+    const state = setup(kind);
+    state.releaseSettings();
+    await state.settle();
+    assert.equal(state.controller.textInput.value, 'old source');
+  });
+
   test(`${kind} saves text entered before nonzero-revision settings finish loading`, async () => {
     const state = setup(kind);
     await state.edit('fresh draft');

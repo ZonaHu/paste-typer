@@ -155,7 +155,7 @@ const server = http.createServer((req, res) => {
       };
     };
     for (const kind of ['popup', 'floating']) {
-      for (const action of ['save', 'clearText', 'disable']) {
+      for (const action of ['replace', 'save', 'clearText', 'disable']) {
         await worker.evaluate(() => chrome.storage.local.set({ pasteTyperSettings: {
           text: 'old startup source', rememberText: true, textRevision: 3, speed: '50', typoChance: '0'
         } }));
@@ -198,6 +198,20 @@ const server = http.createServer((req, res) => {
           release = () => worker.evaluate(tabId => chrome.scripting.executeScript({
             target: { tabId }, world: 'ISOLATED', func: () => globalThis.releaseStartupSettings()
           }), startupTabId);
+        }
+        if (action === 'replace') {
+          // Select the empty source before storage replies, then paste the new value.
+          const source = startupUI.locator('#textInput');
+          await source.focus();
+          await source.press('ControlOrMeta+a');
+          await release();
+          await startupUI.locator('#rememberText:enabled').waitFor();
+          await startupPage.keyboard.insertText('next candidate');
+          assert.equal(await source.inputValue(), 'next candidate');
+          await waitFor(async () => (await settings()).text === 'next candidate');
+          await startupPage.close();
+          console.log(`PASS ${kind} startup replacement excludes the previous source`);
+          continue;
         }
         await startupUI.locator('#textInput').fill('fresh startup draft');
         if (action === 'clearText') await popup.locator('#deleteSavedText').click();
