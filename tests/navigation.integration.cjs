@@ -29,6 +29,11 @@ const fixtures = {
     <div contenteditable="false">locked <div id="separate" contenteditable="true">inner editor</div></div></div>
     <div id="plain" contenteditable="plaintext-only">plain editor</div>`,
   focused: '<input id="search"><textarea id="message"></textarea>',
+  recruitment: `<input id="loose"><aside><form role="search"><input id="sidebar"></form></aside>
+    <form><input disabled><input id="firstName"><textarea id="notes"></textarea></form>`,
+  associated: '<input id="loose"><input id="external" form="application"><form id="application"><textarea></textarea></form>',
+  ariaForm: '<input id="loose"><div role="form"><div id="editor" contenteditable="true"></div></div>',
+  searchOnly: '<input id="loose"><form role="search"><input id="query" type="search"></form>',
   dynamic: '<input id="first"><textarea id="message"></textarea>',
   empty: '<input disabled><textarea readonly></textarea>',
 };
@@ -68,6 +73,28 @@ const server = http.createServer((req, res) => {
         assert.equal(result.count, expected.length);
       });
     }
+    for (const [fixture, first] of [
+      ['recruitment', 'firstName'], ['associated', 'external'], ['ariaForm', 'editor'],
+      ['searchOnly', 'query'], ['dynamic', 'first'],
+    ]) {
+      await check(`default navigation on ${fixture} starts at ${first}`, async () => {
+        await page.goto(`http://127.0.0.1:${server.address().port}/${fixture}`);
+        await route({ action: 'startInputNavigation' });
+        assert.equal(await selected(), first);
+      });
+    }
+    await check('sidebar stays reachable in page order and wins when explicitly focused', async () => {
+      await page.goto(`http://127.0.0.1:${server.address().port}/recruitment`);
+      await route({ action: 'startInputNavigation' });
+      await route({ action: 'navigatePrevious' });
+      assert.equal(await selected(), 'sidebar');
+      await route({ action: 'stopInputNavigation' });
+      await page.locator('#sidebar').focus();
+      await route({ action: 'startInputNavigation' });
+      assert.equal(await selected(), 'sidebar');
+      await route({ action: 'navigateNext' });
+      assert.equal(await selected(), 'firstName');
+    });
     await check('starts at the explicitly focused field', async () => {
       await page.goto(`http://127.0.0.1:${server.address().port}/focused`);
       await worker.evaluate(tabId => frameRouter.prepare(tabId), tabId);

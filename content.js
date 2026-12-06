@@ -1653,7 +1653,15 @@ class PasteTyper {
         if (input.isContentEditable && input.contains(target)) this.selectedInputIndex = index;
       });
     }
-    if (this.selectedInputIndex < 0 && this.availableInputs.length) this.selectedInputIndex = 0;
+    if (this.selectedInputIndex < 0 && this.availableInputs.length) {
+      const formFields = this.availableInputs.filter(field => field.form || field.closest('form, [role="form"]'));
+      const secondaryRegion = 'nav, aside, search, [role="navigation"], [role="complementary"], [role="search"], [role="banner"]';
+      const firstEntryField = formFields.find(field =>
+        !field.matches('input[type="search"], [role="searchbox"]') &&
+        !field.closest(secondaryRegion) && !field.form?.closest(secondaryRegion));
+      // Change only the starting point. Prev and Next still follow page order.
+      this.selectedInputIndex = this.availableInputs.indexOf(firstEntryField || formFields[0] || this.availableInputs[0]);
+    }
     this.navigationMode = this.availableInputs.length > 0;
     if (this.navigationMode) {
       this.addNavigationStyles();
