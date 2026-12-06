@@ -157,6 +157,31 @@ class PasteTyper {
     });
   }
 
+  hasPreviousFloatingPanel() {
+    // After an update the DOM of a panel can outlive its controller.
+    for (const host of document.querySelectorAll('div#paste-typer-floating-ui')) {
+      const root = host.shadowRoot;
+      if (!root || !host.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const fullPanel = root.querySelector('.pt-root .floating-header button#closeBtn') &&
+        root.querySelector('.pt-root textarea#textInput');
+      const fallback = root.querySelector('.floating-header')?.textContent === 'Paste Typer' &&
+        root.querySelector('.floating-container > p + button.btn-primary')?.textContent === 'Close';
+      if (fullPanel || fallback) return true;
+    }
+    return false;
+  }
+
+  requireRecoveryTarget() {
+    const focused = document.activeElement;
+    if (!focused || this.floatingContainer?.isConnected) return;
+    // Chrome may leave focus on the orphaned panel or return it to the body.
+    // Neither identifies the destination of a private draft.
+    if ((focused === document.body || focused.id === 'paste-typer-floating-ui') &&
+        !targetTracker.getTarget() && this.hasPreviousFloatingPanel()) {
+      throw new Error('Choose the destination field with Navigate and Select, or click the field and reopen Paste Typer.');
+    }
+  }
+
   toggleFloatingUI() {
     targetTracker.capture(document.activeElement);
     // Check if Floating UI already exists
@@ -177,18 +202,8 @@ class PasteTyper {
       return { success: true };
     }
 
-    // Chrome can keep the old panel's DOM when an update invalidates its
-    // controller. Leave a visible draft in place and keep the popup open.
-    for (const host of document.querySelectorAll('div#paste-typer-floating-ui')) {
-      const root = host.shadowRoot;
-      if (!root || !host.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-      const fullPanel = root.querySelector('.pt-root .floating-header button#closeBtn') &&
-        root.querySelector('.pt-root textarea#textInput');
-      const fallback = root.querySelector('.floating-header')?.textContent === 'Paste Typer' &&
-        root.querySelector('.floating-container > p + button.btn-primary')?.textContent === 'Close';
-      if (fullPanel || fallback) {
-        return { success: false, error: 'An older floating panel is still open. To type its draft, copy it into the popup and press Start. To reopen Floating UI, save your draft and any page edits, then refresh this page.' };
-      }
+    if (this.hasPreviousFloatingPanel()) {
+      return { success: false, error: 'An older floating panel is still open. If it has a draft, copy it into the popup, choose the destination with Navigate and Select, then press Start. To reopen Floating UI, save your work and refresh this page.' };
     }
 
     // Create Floating UI container with Shadow DOM (for style isolation and drag support)
@@ -407,6 +422,7 @@ class PasteTyper {
     }
 
     if (this.pendingInput) throw new Error('The previous input is still settling. Try Start again.');
+    this.requireRecoveryTarget();
     const sessionId = ++this.sessionId;
     this.startingSession = sessionId;
     // 使用适配器系统
@@ -736,6 +752,7 @@ class PasteTyper {
 
   async resetTyping() {
     if (this.clearingSession != null) throw new Error('Clear is already in progress.');
+    this.requireRecoveryTarget();
     const stopping = this.stopTyping();
     const sessionId = this.sessionId;
     this.clearingSession = sessionId;

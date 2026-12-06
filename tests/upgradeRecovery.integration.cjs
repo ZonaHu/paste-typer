@@ -110,6 +110,7 @@ function installCurrentCopy() {
     // Model a draft that has not been saved to extension storage.
     await oldPanel.locator('#textInput').evaluate(field => { field.value = 'Local panel draft'; });
     await panelPage.locator('#input').fill('Unsaved page work');
+    await oldPanel.locator('#textInput').focus();
     const closedPanelPage = await context.newPage();
     await closedPanelPage.goto(url + '?closed-panel');
     const closedPanelId = await findTab(closedPanelPage.url());
@@ -167,7 +168,14 @@ function installCurrentCopy() {
     assert.match(recovery.error, /draft.*refresh/i);
     assert.equal(await oldPanel.locator('#textInput').inputValue(), 'Local panel draft');
     assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
-    await panelPage.locator('#input').focus();
+    await oldPanel.locator('#textInput').focus();
+    const unselected = await route({ action: 'startTyping', text: 'X', speed: 10, typoChance: 0 }, panelTabId);
+    assert.equal(unselected.success, false, 'a stale panel must not send the draft into a fallback field');
+    assert.match(unselected.error, /select|choose/i);
+    const unselectedClear = await route({ action: 'resetTyping' }, panelTabId);
+    assert.equal(unselectedClear.success, false);
+    assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
+    assert.equal(await panelPage.locator('#other').inputValue(), 'UNTOUCHED');
     const popup = await context.newPage();
     await popup.addInitScript(id => { chrome.tabs.query = async () => [{ id }]; }, panelTabId);
     await popup.goto(`chrome-extension://${id}/popup.html`);
@@ -177,12 +185,18 @@ function installCurrentCopy() {
     assert.equal(await popup.locator('#textInput').inputValue(), legacySettings.text);
     const draft = await oldPanel.locator('#textInput').inputValue();
     await popup.locator('#textInput').fill(draft);
+    await popup.locator('#findInputs').click();
+    await popup.locator('#navigationStatus').filter({ hasText: 'Input 1 / 2' }).waitFor();
+    await popup.locator('#nextInput').click();
+    await popup.locator('#navigationStatus').filter({ hasText: 'Input 2 / 2' }).waitFor();
+    await popup.locator('#selectInput').click();
+    const expected = await panelPage.locator('#other').evaluate((field, text) =>
+      field.value.slice(0, field.selectionStart) + text + field.value.slice(field.selectionEnd), draft);
     await popup.locator('#startTyping').click();
-    const expected = 'Unsaved page work' + draft;
-    await panelPage.waitForFunction(value => document.getElementById('input').value === value, expected);
+    await panelPage.waitForFunction(value => document.getElementById('other').value === value, expected);
     await done(panelTabId);
-    assert.equal(await panelPage.locator('#input').inputValue(), expected);
-    assert.equal(await panelPage.locator('#other').inputValue(), 'UNTOUCHED');
+    assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
+    assert.equal(await oldPanel.locator('#textInput').inputValue(), draft);
     await popup.close();
     await panelPage.reload();
     // A page-owned ID collision must neither block the real panel nor be removed.
