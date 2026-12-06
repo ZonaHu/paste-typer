@@ -10,7 +10,7 @@ function load(context, file) {
 
 function controls(kind, savedRate) {
   const elements = new Map(), messages = [], writes = [], listeners = [], storageListeners = [];
-  const root = { getElementById(id) {
+  const root = { addEventListener() {}, getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       value: id === 'textInput' ? 'source' : id === 'speedSlider' ? '50' : '5',
       textContent: '', style: {}, classList: { remove() {} }, listeners: {},
@@ -93,6 +93,7 @@ function engine(savedRate, sample = 0, deferred) {
     } } } });
   load(context, 'content/typoRate.js');
   load(context, 'content.js');
+  context.XtermAdapter = class {};
   return vm.runInContext('pasteTyper', context);
 }
 

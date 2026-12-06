@@ -14,6 +14,7 @@ function setup() {
     if (fs.existsSync(source)) vm.runInContext(fs.readFileSync(source, 'utf8'), context);
   }
   context.GoogleDocsAdapter = class { static detect() { return false; } };
+  context.XtermAdapter = class {};
   const typer = vm.runInContext('pasteTyper', context);
   Object.assign(typer, { sessionId: 1, sessionState: 'running', isTyping: true,
     currentText: 'abcdef', currentGraphemes: ['a', 'b', 'c', 'd', 'e', 'f'], currentPosition: 0, pauseChance: 0, typoChance: 0,
@@ -46,6 +47,19 @@ test('Pause holds correction before backspace and Resume continues it', async ()
   while (state.waits.length) { state.waits.shift()(); await state.drain(); }
   await pending;
   assert.deepEqual(state.events, ['s', 'backspace', 'a']);
+});
+
+test('Resume restores the page field remembered before floating controls took focus', () => {
+  const state = setup(), field = {}, button = {};
+  let restored;
+  state.context.targetTracker = { activeElement: () => button,
+    isOwnUI: element => element === button, getTarget: () => field,
+    restore: element => { restored = element; } };
+  state.typer.pauseTyping();
+  state.typer.resumeTyping();
+  assert.equal(restored, field);
+  assert.equal(state.progress().state, 'running');
+  assert.equal(state.progress().isPaused, false);
 });
 
 test('Stop then restart invalidates the old normal-delay continuation', async () => {
@@ -181,4 +195,13 @@ test('Stop cancels undispatched Clear deletion after an inner helper delay', asy
   while (delays.length) { delays.shift().resolve(); await state.drain(); }
   await canceled; await stopping;
   assert.equal(state.element.value, 'OLD');
+});
+
+test('Terminals never get simulated typos: every key reaches the program', () => {
+  const state = setup();
+  state.typer.targetElement = { tagName: 'TEXTAREA' };
+  state.typer.currentAdapter = {};
+  assert.equal(state.typer.shouldMakeTypo('a'), true, 'an ordinary textarea keeps typos');
+  state.typer.currentAdapter = new state.context.XtermAdapter();
+  assert.equal(state.typer.shouldMakeTypo('a'), false);
 });

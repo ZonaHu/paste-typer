@@ -29,6 +29,50 @@ const server = http.createServer((req, res) => {
     res.end('<main class="notion-page-content"><h1 data-block-id="title" contenteditable="true">Keep this title</h1><div data-block-id="body" contenteditable="true">Body text</div></main>');
     return;
   }
+  if (req.url === '/notion-root') {
+    res.end(`<div contenteditable="true" data-content-editable-root="true" role="group">
+      <div id="page-controls" contenteditable="false">Add icon Add cover</div>
+      <h1 id="title" contenteditable="true" data-content-editable-leaf="true">Keep this title</h1>
+      <div id="body" contenteditable="true" data-content-editable-leaf="true" role="textbox" style="white-space:break-spaces">LEFT|RIGHT</div>
+      <div id="unrelated" contenteditable="true" data-content-editable-leaf="true">Keep this block</div>
+    </div><script>
+      document.querySelector('[data-content-editable-root]').addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          if (event.shiftKey) {
+            // The current Notion handler queues a literal line break without
+            // canceling an untrusted key. Native execCommand would split the
+            // editing host here, unlike Notion's own document model.
+            setTimeout(() => {
+              const selection = getSelection(), range = selection.getRangeAt(0);
+              const point = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+              const leaf = point.closest('[data-content-editable-leaf]');
+              const after = range.cloneRange(); after.collapse(false); after.setEnd(leaf, leaf.childNodes.length);
+              const text = document.createTextNode(after.toString() === '' ? '\\n\\u200b' : '\\n');
+              range.deleteContents(); range.insertNode(text); range.setStart(text, 1); range.collapse(true);
+              selection.removeAllRanges(); selection.addRange(range); leaf.normalize();
+              leaf.dispatchEvent(new InputEvent('input', { data: '\\n', inputType: 'insertLineBreak', bubbles: true }));
+            }, 10);
+          }
+          else { event.preventDefault(); throw new Error('Plain Enter would leave the selected leaf'); }
+        }
+      });
+      document.querySelector('[data-content-editable-root]').addEventListener('beforeinput', event => {
+        const leaf = getSelection().anchorNode?.parentElement.closest('[data-content-editable-leaf]');
+        if (!leaf?.textContent.endsWith('\\n\\u200b')) return;
+        event.preventDefault();
+        const walker = document.createTreeWalker(leaf, NodeFilter.SHOW_TEXT);
+        let last; while (walker.nextNode()) last = walker.currentNode;
+        const range = document.createRange(); range.setStart(last, last.length - 1);
+        range.setEnd(last, last.length);
+        getSelection().removeAllRanges(); getSelection().addRange(range);
+        document.execCommand('insertText', false, event.data);
+      });
+      document.querySelector('[data-content-editable-root]').addEventListener('input', () => {
+        document.getElementById('page-controls').remove();
+      }, { once: true });
+    </script>`);
+    return;
+  }
   res.end('<input id="input"><input id="email" type="email"><input id="url" type="url"><input id="tel" type="tel"><textarea id="textarea"></textarea><div id="rich" contenteditable="true"></div><textarea id="other">UNTOUCHED</textarea><input type="text" disabled><input type="text" readonly><div contenteditable="false">LOCKED</div>');
 });
 (async () => {
@@ -160,6 +204,31 @@ const server = http.createServer((req, res) => {
     await panel.locator('#status').filter({ hasText: 'Typing started!' }).waitFor();
     await waitDone(); await verify('textarea', 'abcXYZghi');
     console.log('PASS floating UI retains selected range');
+    await page.evaluate(() => {
+      window.panelEventLeaks = [];
+      window.panelInputTrap = event => {
+        if (event.target.id !== 'paste-typer-floating-ui') return;
+        window.panelEventLeaks.push(event.type);
+        if (event.type === 'beforeinput') {
+          document.getElementById('textarea').value = 'LEAKED PANEL INPUT';
+          event.preventDefault();
+        }
+      };
+      for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'paste']) {
+        document.addEventListener(type, window.panelInputTrap);
+      }
+    });
+    await panel.locator('#textInput').press('ControlOrMeta+A');
+    await panel.locator('#textInput').pressSequentially('PANEL SOURCE');
+    assert.equal(await panel.locator('#textInput').inputValue(), 'PANEL SOURCE');
+    await verify('textarea', 'abcXYZghi');
+    assert.deepEqual(await page.evaluate(() => window.panelEventLeaks), []);
+    await page.evaluate(() => {
+      for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'paste']) {
+        document.removeEventListener(type, window.panelInputTrap);
+      }
+    });
+    console.log('PASS source-field keyboard/input events stay inside the floating panel, away from page editor shortcuts');
     await prepare('input');
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${id}/popup.html`);
@@ -243,6 +312,81 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(notionContent, { title: 'Keep this title', body: 'Body text' });
     assert.match(notionClear.error, /Clear is unavailable/);
     console.log('PASS Notion-style page blocks unsafe Clear without deleting title or body');
+    await page.goto(`http://127.0.0.1:${server.address().port}/notion-root`);
+    await route({ action: 'getTypingProgress' });
+    await page.locator('#body').click();
+    await page.evaluate(() => {
+      const body = document.getElementById('body');
+      const range = document.createRange(); range.setStart(body.firstChild, 4); range.setEnd(body.firstChild, 5);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-content-editable-root')), true,
+      'Notion keeps native focus on the page root while the caret is in a leaf');
+    const notionSource = 'Inserted 中文 e\u0301 😀 👨‍👩‍👧‍👦\n  next  line\n\nEnd';
+    await route({ action: 'startTyping', text: notionSource, speed: 1, typoChance: 0, targetElement: true });
+    await waitDone();
+    assert.equal(await page.locator('#body').innerText(), 'LEFT' + notionSource + 'RIGHT');
+    assert.equal(await page.locator('#title').innerText(), 'Keep this title');
+    assert.equal(await page.locator('#unrelated').innerText(), 'Keep this block');
+    assert.equal((await route({ action: 'resetTyping' })).success, false);
+    assert.equal(await page.locator('#body').innerText(), 'LEFT' + notionSource + 'RIGHT');
+    console.log('PASS Notion page-root focus edits only the selected leaf despite changing page controls');
+    assert.equal((await route({ action: 'startInputNavigation' })).count, 3);
+    await route({ action: 'navigateNext' });
+    assert.equal((await route({ action: 'selectCurrentInput' })).success, true);
+    await route({ action: 'startTyping', text: '!', speed: 1, typoChance: 0, targetElement: true });
+    await waitDone();
+    assert.equal(await page.locator('#unrelated').innerText(), 'Keep this block!');
+    assert.equal(await page.locator('#title').innerText(), 'Keep this title');
+    assert.equal(await page.locator('#body').innerText(), 'LEFT' + notionSource + 'RIGHT');
+    console.log('PASS Navigate chooses Notion leaves without selecting the whole editing root');
+    await page.locator('#body').evaluate(el => {
+      el.textContent = 'Trailing';
+      const range = document.createRange(); range.selectNodeContents(el); range.collapse(false);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await route({ action: 'startTyping', text: '\n😀\n\nEnd', speed: 1, typoChance: 0, targetElement: true });
+    await waitDone();
+    assert.equal(await page.locator('#body').innerText(), 'Trailing\n😀\n\nEnd');
+    console.log('PASS Notion trailing newlines ignore only the editor-owned zero-width holder');
+    await page.locator('#body').evaluate(el => {
+      el.innerHTML = '<strong>Formatted</strong>';
+      const range = document.createRange(); range.selectNodeContents(el.firstChild); range.collapse(false);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await route({ action: 'startTyping', text: '\n😀\n\nEnd', speed: 1, typoChance: 0, targetElement: true });
+    await waitDone();
+    assert.equal(await page.locator('#body').innerText(), 'Formatted\n😀\n\nEnd');
+    assert.equal(await page.locator('#body strong').innerText(), 'Formatted\n😀\n\nEnd');
+    console.log('PASS Notion formatted leaves retain exact text and formatting across trailing newlines');
+    await page.locator('#body').evaluate(el => {
+      el.textContent = 'Zero-width';
+      const range = document.createRange(); range.selectNodeContents(el); range.collapse(false);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      window.zwspKeys = 0;
+      el.addEventListener('keydown', event => {
+        if (event.key !== '\u200b') return;
+        window.zwspKeys++;
+        const range = document.createRange(); range.selectNodeContents(el); range.collapse(false);
+        getSelection().removeAllRanges(); getSelection().addRange(range);
+      });
+    });
+    await route({ action: 'startTyping', text: '\n\u200bX', speed: 1, typoChance: 0, targetElement: true });
+    let zwspProgress;
+    for (let i = 0; i < 200; i++) {
+      zwspProgress = await route({ action: 'getTypingProgress' });
+      if (!zwspProgress.isTyping) break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(zwspProgress.position, 1);
+    assert.match(zwspProgress.error, /zero-width character as a line placeholder/);
+    assert.equal(await page.evaluate(() => window.zwspKeys), 0, 'ambiguous input stops before dispatch');
+    assert.equal(await page.locator('#body').innerText(), 'Zero-width\n\u200b');
+    console.log('PASS ambiguous source ZWSP stops before dispatch or false progress in Notion');
     await page.goto(`http://127.0.0.1:${server.address().port}/search-like`);
     await route({ action: 'startTyping', text: 'XYZ', speed: 10, typoChance: 0, targetElement: true });
     await waitDone();
@@ -300,23 +444,36 @@ const server = http.createServer((req, res) => {
     await assert.rejects(route({ action: 'startTyping', text: 'duplicate', targetElement: true }),
       /already running/);
     await route({ action: 'stopTyping' });
+    // The first session may have accepted a character before Stop. Give the
+    // restart its own known selection instead of assuming zero prior edits.
+    await prepare('input');
     await route({ action: 'startTyping', text: 'NEW', speed: 10, typoChance: 0, targetElement: true });
     await waitDone();
     await new Promise(resolve => setTimeout(resolve, 300));
     await verify('input', 'abcNEWghi');
     console.log('PASS duplicate Start reports error and stopped session cannot leak into restart');
-    await prepare('input');
+    await prepare('textarea');
+    await worker.evaluate(tabId => chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] }, world: 'ISOLATED',
+      func: () => { pasteTyper.typoCorrectionDelay = 1000; }
+    }), tabId);
     await route({ action: 'startTyping', text: 'abcdefghij', speed: 10, typoChance: 1, targetElement: true });
     let beforeStop;
     for (let i = 0; i < 30; i++) {
-      beforeStop = await page.locator('#input').inputValue();
+      beforeStop = await page.locator('#textarea').inputValue();
       if (beforeStop !== 'abcDEFghi') break;
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     assert.notEqual(beforeStop, 'abcDEFghi');
+    // Single-line inputs intentionally never simulate typos. Use a textarea
+    // and confirm that Stop interrupts the first correction's waiting period.
+    assert.equal((await route({ action: 'getTypingProgress' })).position, 0);
     await route({ action: 'stopTyping' });
-    await new Promise(resolve => setTimeout(resolve, 450));
-    assert.equal(await page.locator('#input').inputValue(), beforeStop);
+    const stoppedText = await page.locator('#textarea').inputValue();
+    assert.equal(stoppedText, beforeStop);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    assert.equal(await page.locator('#textarea').inputValue(), stoppedText);
+    assert.equal((await route({ action: 'getTypingProgress' })).state, 'stopped');
     console.log('PASS Stop during typo correction causes no later field mutation');
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.evaluate(async () => {
@@ -329,6 +486,10 @@ const server = http.createServer((req, res) => {
       iframe.contentDocument.addEventListener('textInput', event => {
         window.ptCanvasKeys += event.data;
       });
+      iframe.contentDocument.addEventListener('paste', event => {
+        event.preventDefault(); window.ptCanvasKeys += event.clipboardData.getData('text/plain');
+      });
+      iframe.contentDocument.body.focus();
     });
     await route({ action: 'getTypingProgress' });
     await worker.evaluate(async tabId => chrome.scripting.executeScript({

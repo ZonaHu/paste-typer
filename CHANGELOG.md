@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+## v1.3.0 — 2026-12-05
+
+Rich text, code and terminal editors, fields inside web components, and split phone/date boxes accept typed text.
+
+### 💡 Enhancements
+- **Terminals** — Type into xterm.js terminals, with Enter for each newline and no simulated typos, since each key runs as it arrives. A terminal cannot confirm what its program received, so completion says to check the result.
+- **Code editors** — Type code literally into Ace and CodeMirror 5, without auto-indent or paired characters, also inside open shadow roots.
+
+### 🧰 Fixes
+- **Rich editors** — Type full text, line breaks and typo corrections into Quill 2, Lexical, CKEditor 5, tiptap, ProseMirror, Slate and Draft.js instead of stopping after the first character.
+- **Line breaks in tiptap and ProseMirror** — Type each newline as Shift+Enter, a line break inside the same paragraph or list item, so chat boxes that send on Enter never send part of the text. Editors without Shift+Enter stop before the line break with a clear message.
+- **Markdown shortcuts** — Keep typing when an editor turns "- ", "1. " or "> " into a list or quote, the same as for a person typing. An editor that drops a space or newline stops typing instead of merging words or lines.
+- **Long documents** — Read a rich editor's text once per change, so typing into a long page keeps its speed.
+- **Web components** — Type into text fields, rich text and code boxes inside open and closed shadow roots, such as Shoelace `sl-input`, instead of reporting no field or typing into another field.
+- **Split fields** — Follow auto-advance caused by the current character, including page-owned input. Manual focus changes, labels, headings and links stop typing instead of sending remaining text to another field. Text longer than a field stops at its limit.
+- **Target isolation** — Selecting an unsupported date field or select menu also blocks Start and Clear from the floating panel, including when a previous editor was in another frame.
+- **Code-editor focus** — Ace and CodeMirror 5 stop when their input loses focus, while explicit Clear and fields in open web components retain their behavior.
+- **Verified rich text** — Detect missing spaces, line breaks, punctuation and emoji. Preserve text outside the edit; recognize smart typography only at the caret. Account for editor-owned line holders without ignoring real newlines.
+- **Plain editable boxes** — Type each newline as a line break, as Chrome does, instead of a character that shows as a space.
+- **Notion** — Resolve the selected text block inside the page's editing root, navigate between blocks, and preserve literal/blank lines inside formatted text. Clear stays unavailable. Ambiguous explicit zero-width source characters stop with a specific explanation.
+- **Google Docs Unicode** — Send complete emoji, combining accents and variation sequences through the document's plain-text paste handler, without reading or changing the system clipboard.
+- **Floating controls** — Keep source editing away from host-page keyboard handlers, restore the page caret on Resume, and re-enable Start after Stop.
+
+Validated with 95 Chrome checks against pinned editor releases and 124 Node checks, plus the browser regression matrix. Logged-in Notion and Google Docs were tested with saved/reloaded content, Unicode, selection replacement, native Undo/Redo and session controls; see [the acceptance record](docs/hosted-editor-validation.md). Other hosted sites still need their own acceptance pass. In Quill, a newline is still typed as a line-break character rather than the Enter key.
+
+**Full Changelog**: https://github.com/ZonaHu/paste-typer/compare/v1.2.4...v1.3.0
+
 ## v1.2.4 — 2026-12-03
 
 Phone, date and card fields that format as you type accept typed text again, and typing never goes to a field you didn't pick.

@@ -152,8 +152,9 @@ editor.getModel().setEOL(monaco.editor.EndOfLineSequence.CRLF);editor.setPositio
         const result = await directEdit('rich', boundary === 'selected-deletion' ? 'backspace' : 'type');
         assert.equal(result.success, true, result.error);
         const markup = await page.locator('#rich').innerHTML();
+        // Like Chrome's own typing, text replaces the <br> that held the empty paragraph open.
         const expected = { inline: '<b>left</b>X<i>right</i>', paragraph: '<p>A</p><p>XB</p>',
-          'empty-paragraph': '<p>A</p><p>X<br></p>', replacement: '<p>A</p><p>X</p>',
+          'empty-paragraph': '<p>A</p><p>X</p>', replacement: '<p>A</p><p>X</p>',
           'selected-deletion': '<p>A</p><p></p>' };
         assert.equal(markup, expected[boundary]);
       });

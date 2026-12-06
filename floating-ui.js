@@ -37,6 +37,13 @@ class FloatingUIController {
   }
 
   setupEventListeners() {
+    // Host editors can treat a shadow-retargeted key/input as document typing
+    // (Notion does this). Keep source editing and clipboard events inside the
+    // panel without canceling their normal textarea behavior.
+    for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'textInput',
+      'compositionstart', 'compositionupdate', 'compositionend', 'paste', 'copy', 'cut']) {
+      this.root.addEventListener(type, event => event.stopPropagation());
+    }
     // Synthetic checkbox/label clicks can generate a trusted change event.
     // Cancel their default action before it reaches the preference handler.
     this.root.getElementById('textPrivacy').addEventListener('click', event => {
@@ -153,8 +160,9 @@ class FloatingUIController {
     if (event?.isTrusted !== true) return;
     const response = await this.sendCommand({ action: 'stopTyping' });
     if (response && response.success) {
-      this.stopProgressTracking();
-      this.showStatus('Stopped', 'info');
+      // Render the authoritative state and keep observing sessions started
+      // from the popup; stopping this panel's poll would leave its controls stale.
+      await this.syncTypingState();
     } else {
       this.showStatus('Error stopping' + (response && response.error ? ': ' + response.error : ''), 'error');
     }

@@ -22,7 +22,7 @@ function setup({ savedSettings, delaySettings = false } = {}) {
     }
   };
   const container = { style: { display: 'block' } };
-  const root = { getElementById(id) {
+  const root = { addEventListener() {}, getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       value: id === 'textInput' ? 'selected text' : id === 'speedSlider' ? '50' : '5',
       style: {}, textContent: '', classList: { remove() {} }, listeners: new Map(),
@@ -63,6 +63,7 @@ function setup({ savedSettings, delaySettings = false } = {}) {
       if (message.action === 'getTargetInfo') return { hasTarget: target.frameId === 7,
         changedAt: target.frameId === 7 ? 100 : 0, isTyping: false };
       if (message.action === 'getTypingProgress') return progress;
+      if (message.action === 'stopTyping') progress = { ...progress, state: 'stopped', isTyping: false, isPaused: false };
       commands.push({ message, target }); return { success: true };
     } }
   };
@@ -165,8 +166,19 @@ test('floating status follows pause and stop without stale polling', async () =>
   await state.tick();
   assert.equal(state.root.getElementById('status').textContent, 'Typing paused');
   await state.emit('stopTyping', 'click', true);
-  assert.equal(state.activeIntervals(), 0);
+  assert.equal(state.activeIntervals(), 1);
   assert.equal(state.root.getElementById('status').textContent, 'Stopped');
+  assert.equal(state.root.getElementById('startTyping').disabled, false,
+    'Stop acknowledgement must make the next Start available');
+  assert.equal(state.root.getElementById('pauseTyping').disabled, true);
+  assert.equal(state.root.getElementById('stopTyping').disabled, true);
+  assert.equal(state.root.getElementById('pauseTyping').textContent, 'Pause');
+  state.setProgress({ sessionId: 2, state: 'running', position: 0, total: 3,
+    isTyping: true, isPaused: false, error: null });
+  await state.tick();
+  assert.equal(state.root.getElementById('startTyping').disabled, true);
+  assert.equal(state.root.getElementById('stopTyping').disabled, false,
+    'the panel must observe a new session started from the popup after Stop');
 });
 
 test('typo slider displays the probability sent to the engine at 0, 5 and 10 percent', async () => {

@@ -22,6 +22,7 @@ function setupAdapter() {
     GoogleDocsAdapter: class { static detect() { return false; } },
     SplitCodeInputAdapter: class { static detect() { return false; } },
     ProseMirrorAdapter: class { static detect() { return false; } },
+    CodeEditorAdapter: class { static detect() { return false; } }, XtermAdapter: class { static detect() { return false; } },
     StandardInputAdapter: class { static detect() { return true; } }, MonacoAdapter: class { static detect() { return false; } } });
   for (const name of ['inputAdapter.js', 'codeMirrorAdapter.js', 'adapterManager.js']) {
     const file = path.join(__dirname, '../content', name);
@@ -46,6 +47,15 @@ test('independent widget inputs and contenteditable hosts keep their own adapter
       ? host : content.closest(selector) };
     assert.equal(manager.getAdapter(target).constructor.name, 'StandardInputAdapter', tagName);
   }
+});
+test('a rejected remembered target blocks page-wide adapters after panel focus', () => {
+  const { context } = setupAdapter();
+  context.targetTracker.element = { tagName: 'INPUT', type: 'date' };
+  context.targetTracker.getTarget = () => null;
+  context.targetTracker.isOwnUI = () => true;
+  context.GoogleDocsAdapter.detect = () => true;
+  const manager = vm.runInContext('adapterManager', context);
+  assert.throws(() => manager.getAdapter(), /selected input.*no longer editable/i);
 });
 
 test('CodeMirror operations use fresh scoped runtime requests and always remove the target marker', async () => {

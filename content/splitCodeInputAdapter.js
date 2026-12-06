@@ -84,14 +84,14 @@ class SplitCodeInputAdapter extends StandardInputAdapter {
       }
       let edited = pageHandled();
       // A page handler may disable, remove or redirect the field during events.
-      if (!edited && allowed && this._available(element) && document.activeElement === element) {
+      if (!edited && allowed && this._available(element) && targetTracker.activeElement() === element) {
         // Native editing preserves Chrome's selection and Undo history. Fall
         // back only when the command produced neither a change nor an input.
         const previous = element.value;
         const commandAccepted = document.execCommand(deleting ? 'delete' : 'insertText', false, deleting ? null : char);
         await Promise.resolve();
         if (!commandAccepted && !sawInput && element.value === previous &&
-            this._available(element) && document.activeElement === element) {
+            this._available(element) && targetTracker.activeElement() === element) {
           this._setNativeValue(element, expected);
           element.setSelectionRange(expected.length, expected.length);
           element.dispatchEvent(new InputEvent('input', {
@@ -113,7 +113,7 @@ class SplitCodeInputAdapter extends StandardInputAdapter {
   async typeCharacter(element, char) {
     const target = this.group?.[this.index];
     if (!target) return { success: false, error: 'The code input group is full. Remaining text was not inserted.' };
-    if (!this._available(target) || !this.group.includes(document.activeElement)) {
+    if (!this._available(target) || !this.group.includes(targetTracker.activeElement())) {
       return { success: false, error: 'The selected code input is no longer available. Click it and try again.' };
     }
     if (char.length !== 1 || /[\r\n\t]/.test(char)) {
@@ -126,14 +126,14 @@ class SplitCodeInputAdapter extends StandardInputAdapter {
     this.index++;
     const next = this.group[this.index];
     // Honor the page's own auto-advance; only advance ourselves if it stayed put.
-    if (next && document.activeElement === target && this._available(next)) next.focus({ preventScroll: true });
+    if (next && targetTracker.activeElement() === target && this._available(next)) next.focus({ preventScroll: true });
     return { success: true };
   }
 
   async simulateBackspace() {
     const index = this.history[this.history.length - 1];
     const target = this.group?.[index];
-    if (!target || !this._available(target) || !this.group.includes(document.activeElement)) {
+    if (!target || !this._available(target) || !this.group.includes(targetTracker.activeElement())) {
       return { success: false, error: 'The code input is no longer available for correction.' };
     }
     // Auto-advance may already have focused the next box. Correct the last

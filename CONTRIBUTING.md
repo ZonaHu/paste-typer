@@ -94,8 +94,17 @@ PT_TEST_DEPS=/path/to/test-deps node tests/unicode.integration.cjs
 The browser check also exercises Unicode input in a cross-origin Monaco editor.
 Repeat it with Monaco 0.45 and 0.57 using the test-only setup below; point
 `PT_MONACO_DEPS` at a separate dependency directory to switch Monaco versions.
-Google Docs/Slides event construction has Node coverage only; this check does
-not verify delivery into those canvas editors.
+Google Docs routing has a separate disposable fixture, including asynchronous,
+non-canceled paste handling for complete emoji and combining graphemes:
+
+```bash
+PT_TEST_DEPS=/path/to/test-deps node tests/googleDocsRouting.integration.cjs
+```
+
+The fixture does not establish delivery into a hosted canvas editor. Verify the
+saved/exported document, never the hidden input sink. The
+[hosted-editor validation record](docs/hosted-editor-validation.md) covers the
+logged-in Notion and Google Docs checks and their remaining limitations.
 Accepted-text verification has its own disposable Chrome fixture, including
 ordinary/rich-text rejection and transformation, page-handled keys, Monaco CRLF,
 and unverified canvas delivery:
@@ -127,6 +136,45 @@ inputs hidden by ancestor opacity or content visibility.
 The adapter recognizes contiguous visible, editable text/tel/password inputs;
 separators, ordinary controls and different parents end the group. Overflow stops
 with an error instead of writing outside that group.
+
+For rich editors, code editors, terminals, shadow-DOM fields and auto-advancing
+split fields, install the pinned editors next to Playwright and run the
+compatibility suite:
+
+```bash
+npm install --prefix /path/to/test-deps --no-save --package-lock=false playwright@1.56.1 esbuild@0.25.0 quill@2.0.3 lexical@0.21.0 @lexical/rich-text@0.21.0 @ckeditor/ckeditor5-build-classic@41.4.2 @shoelace-style/shoelace@2.18.0 @tiptap/core@3.34.0 @tiptap/starter-kit@3.34.0 @tiptap/pm@3.34.0 prosemirror-view@1.42.9 prosemirror-state@1.4.4 prosemirror-model@1.25.13 prosemirror-schema-basic@1.2.5 prosemirror-schema-list@1.6.1 prosemirror-example-setup@1.2.4 slate@0.147.4 slate-react@0.147.6 slate-dom@0.147.3 slate-history@0.144.0 draft-js@0.11.7 react@18.3.1 react-dom@18.3.1 ace-builds@1.45.2 codemirror@5.65.21 @xterm/xterm@5.5.0
+PT_TEST_DEPS=/path/to/test-deps node tests/editorCompatibility.integration.cjs
+```
+
+Install every package in one command: npm removes packages an earlier
+`--no-save` install added. Set `PT_ONLY` to a pattern to run only matching checks.
+
+It types sentences, multiple lines and corrected typos into Quill 2, Lexical,
+CKEditor 5, tiptap, ProseMirror, Slate and Draft.js, checks that "- ", "1. " and
+"> " shortcuts give the same document as a real keyboard, types code literally
+into Ace and CodeMirror 5, sends keys and Enter to xterm.js, and types into fields
+inside open and closed shadow roots and auto-advancing phone/date boxes. In
+tiptap and ProseMirror each newline is Shift+Enter: a chat box that sends on
+plain Enter must keep every line, and a box without Shift+Enter must stop before
+the newline. Focus moved anywhere else, and a digit a list drops, still stop
+typing. Each check uses a fresh browser, because a managed Chrome can disable an
+unpacked extension a few seconds after loading it.
+
+The review regressions also cover rejected date/select controls followed by
+floating Start/Clear, selection across frames, manual movement between short
+fields, and page-owned `beforeinput` auto-advance. Rich-text checks preserve
+spaces, newlines, punctuation, emoji and text outside the edit; recognized
+Markdown and smart-typography rules are limited to the current edit. Slate's
+trailing-line holders and deferred redraws must still preserve exact model text.
+Code-editor focus checks must retain floating Clear and open-shadow-root input.
+The standard-input suite also covers Notion's page-root focus with nested leaves,
+block navigation, deferred Shift+Enter, formatted trailing-line holders, and an
+explicit stop before ambiguous source U+200B. Floating source editing must stay
+inside the panel when the host page handles keyboard/input events globally.
+Exercise select-all, replacement typing, newline and Backspace, checking that
+the editor body remains unchanged. Session controls must restore the remembered
+page caret on Resume without resetting a split-field adapter, and Stop must make
+Start available without reopening the panel.
 
 For Monaco changes, also test a textarea-based Monaco editor in a cross-origin
 iframe: grant only the editor site's optional access, select a caret or range,

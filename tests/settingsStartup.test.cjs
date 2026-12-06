@@ -9,7 +9,7 @@ function setup(kind) {
   const listeners = [], storageListeners = [], elements = new Map();
   let releaseSettings;
   const initialRead = new Promise(resolve => { releaseSettings = resolve; });
-  const root = { getElementById(id) {
+  const root = { addEventListener() {}, getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       value: id === 'speedSlider' ? '50' : id === 'typoChanceSlider' ? '5' : '',
       style: {}, classList: { remove() {} }, listeners: new Map(),
