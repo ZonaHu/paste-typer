@@ -33,7 +33,9 @@ const server = http.createServer((req, res) => {
     });
     const cdp = await context.browser().newBrowserCDPSession();
     const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+    const isExtensionWorker = worker => worker.url() === `chrome-extension://${id}/${manifest.background.service_worker}`;
+    const worker = context.serviceWorkers().find(isExtensionWorker) ||
+      await context.waitForEvent('serviceworker', { predicate: isExtensionWorker });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const tabId = await worker.evaluate(async () => (await chrome.tabs.query({})).find(t => t.url?.startsWith('http://127.0.0.1:')).id);
