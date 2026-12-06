@@ -20,6 +20,23 @@ manifest.host_permissions = ['http://127.0.0.1/*', 'http://localhost/*'];
 fs.writeFileSync(path.join(extension, 'manifest.json'), JSON.stringify(manifest));
 const server = http.createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (req.url.startsWith('/feedback')) {
+    const child = 'http://localhost:' + server.address().port + '/comment?editor-private';
+    const comment = req.url.startsWith('/feedback-denied') ? child.replace('localhost', 'denied.localhost') : child;
+    res.end(`<label>Neighbour <input value="keep"></label><div id="widget"></div><script>
+      document.querySelector('#widget').attachShadow({mode:'open'}).innerHTML =
+        '<iframe title="Comment" src="${comment}"></iframe><iframe title="Other" src="${child}"></iframe>';
+    </script>`);
+    return;
+  }
+  if (req.url.startsWith('/comment')) {
+    res.end(`<label>Feedback <textarea></textarea></label><script>
+      if (self !== top) document.querySelector('textarea').addEventListener('keydown', e => {
+        if (e.key === 'Enter') e.preventDefault();
+      });
+    </script>`);
+    return;
+  }
   res.end(req.url.startsWith('/embedded') ? '<textarea></textarea>' : `
     <textarea id="draft"></textarea><input id="regular"><input type="password">
     <iframe src="/embedded"></iframe>
@@ -50,20 +67,29 @@ const server = http.createServer((req, res) => {
     await popup.evaluate(id => { chrome.tabs.query = async () => [{ id }]; }, tabId);
     const button = popup.getByRole('button', { name: 'Check editor', exact: true });
     const report = popup.locator('#checkReport');
-    async function check(target) {
-      await page.bringToFront();
+    async function check(target, tab = page, containingFrame) {
+      await tab.bringToFront();
+      // A recently navigated frame may remember its textarea while Chrome
+      // still focuses the sibling. Establish the browser focus chain first.
+      if (containingFrame) await containingFrame.focus();
       await target.click();
+      if (containingFrame) {
+        assert.equal(await containingFrame.evaluate(el => el.getRootNode().activeElement === el), true);
+        assert.equal(await target.evaluate(el => el.ownerDocument.activeElement === el), true);
+      }
       await button.click();
       await popup.locator('#checkEditor:enabled').waitFor();
+    }
+    async function downloadReport() {
+      const downloading = popup.waitForEvent('download');
+      await report.locator('.pt-check-download').click();
+      return fs.readFileSync(await (await downloading).path(), 'utf8');
     }
     const draft = page.locator('#draft');
     await check(draft);
     await report.locator('[data-status="fail"]').waitFor();
     assert.equal(await draft.inputValue(), 'Café\nLine B');
-    const downloading = popup.waitForEvent('download');
-    await report.locator('.pt-check-download').click();
-    const file = await downloading;
-    const repro = fs.readFileSync(await file.path(), 'utf8');
+    const repro = await downloadReport();
     assert.match(repro, /Check editor/);
     assert.match(repro, /🙂/);
     assert.ok(repro.includes(origin));
@@ -91,12 +117,13 @@ const server = http.createServer((req, res) => {
     await check(embedded);
     assert.match(await report.innerText(), /interrupt|changed|stopped/i);
     assert.ok((await embedded.inputValue()).length < 'Café🙂\nLine B'.length);
-    assert.equal(await report.locator('.pt-check-download').count(), 0);
+    assert.equal(await report.locator('[data-status="incomplete"]').count(), 1);
+    assert.match(await downloadReport(), /Incomplete/i);
     const foreignUrl = 'http://localhost:' + server.address().port + '/embedded';
     const navigated = page.waitForEvent('framenavigated', { predicate: frame => frame.url() === foreignUrl });
     await page.locator('iframe').evaluate((frame, url) => { frame.src = url; }, foreignUrl);
     await navigated;
-    await check(embedded);
+    await check(embedded, page, page.locator('iframe:first-of-type'));
     assert.equal(await report.locator('[data-status="pass"]').count(), 1, await report.innerText());
     await embedded.fill('');
     await page.evaluate(() => addEventListener('message', event => {
@@ -152,10 +179,73 @@ const server = http.createServer((req, res) => {
     await check(embedded);
     assert.match(await report.innerText(), /interrupt|changed|stopped/i);
     assert.ok((await embedded.inputValue()).length < 'Café🙂\nLine B'.length);
-    assert.equal(await report.locator('.pt-check-download').count(), 0);
+    assert.equal(await report.locator('[data-status="incomplete"]').count(), 1);
     console.log('PASS selected sibling, change of frame or tab during a check and inaccessible iframe');
     console.log('PASS parent navigation interrupts checks in same-origin and permitted cross-origin editors');
     console.log('PASS popup check, exact diff, report download, occupied and sensitive fields, embedded and single-line editors');
+
+    // Follow the downloaded steps from a fresh tab. Only the embedded editor
+    // drops Enter. Going straight to the child URL would produce a false pass.
+    async function selectTab(tab) {
+      await tab.bringToFront();
+      const id = await worker.evaluate(async url =>
+        (await chrome.tabs.query({})).find(t => t.url === url).id, tab.url());
+      await popup.evaluate(id => { chrome.tabs.query = async () => [{ id }]; }, id);
+    }
+    const host = await context.newPage();
+    await host.goto(origin + '/feedback?host-private#draft');
+    const note = 'Select the Comment frame and its Feedback textarea.';
+    async function checkFeedback(tab) {
+      await selectTab(tab);
+      const field = tab.frameLocator('[title=Comment]').locator('textarea');
+      await check(field, tab);
+      assert.equal(await report.locator('[data-status="fail"]').count(), 1, await report.innerText());
+      assert.equal(await field.inputValue(), 'Café🙂Line B');
+      assert.equal(await tab.frameLocator('[title=Other]').locator('textarea').inputValue(), '');
+      assert.equal(await tab.locator('input').inputValue(), 'keep');
+    }
+    await checkFeedback(host);
+    const defaultReport = await downloadReport();
+    assert.ok(!defaultReport.includes('/feedback') && !defaultReport.includes('/comment'));
+    await report.locator('.pt-check-options > summary').click();
+    await report.locator('.pt-check-include-paths').check();
+    await report.locator('.pt-check-field-note').fill(note);
+    const replayReport = await downloadReport();
+    assert.ok(!/host-private|editor-private|#draft/.test(replayReport));
+    assert.ok(replayReport.includes(note) && replayReport.includes('U+000A'));
+    const comment = host.frameLocator('[title=Comment]').locator('textarea');
+    await comment.fill('');
+    await host.evaluate(() => addEventListener('message', event => {
+      const shadow = document.querySelector('#widget').shadowRoot;
+      if (event.source === shadow.querySelector('[title=Comment]').contentWindow && event.data === 'focus-other') {
+        shadow.querySelector('[title=Other]').focus();
+      }
+    }));
+    await comment.evaluate(el => el.addEventListener('input', () => parent.postMessage('focus-other', '*'), { once: true }));
+    await check(comment, host);
+    assert.equal(await report.locator('[data-status="incomplete"]').count(), 1, await report.innerText());
+    assert.ok((await comment.inputValue()).length < 'Café🙂\nLine B'.length);
+    assert.equal(await host.frameLocator('[title=Other]').locator('textarea').inputValue(), '');
+    const deniedHost = await context.newPage();
+    await deniedHost.goto(origin + '/feedback-denied');
+    await selectTab(deniedHost);
+    const deniedComment = deniedHost.frameLocator('[title=Comment]').locator('textarea');
+    await check(deniedComment, deniedHost, deniedHost.locator('[title=Comment]'));
+    assert.match(await report.innerText(), /access|unavailable/i);
+    assert.equal(await report.locator('.pt-check-download').count(), 0);
+    assert.equal(await deniedComment.inputValue(), '');
+    assert.equal(await deniedHost.frameLocator('[title=Other]').locator('textarea').inputValue(), '');
+    const replay = await context.newPage();
+    const hostLink = replayReport.match(/^Host page — (.+)$/m)[1];
+    assert.equal(hostLink, origin + '/feedback');
+    await replay.goto(hostLink);
+    await checkFeedback(replay);
+    assert.match(await downloadReport(), /U\+000A/);
+    await replay.goto(replayReport.match(/^Editor frame — (.+)$/m)[1]);
+    await selectTab(replay);
+    await check(replay.locator('textarea'), replay);
+    assert.equal(await report.locator('[data-status="pass"]').count(), 1);
+    console.log('PASS downloaded report reproduces a missing Enter in the selected cross-origin shadow iframe from a fresh tab');
 
     const opened = context.waitForEvent('page');
     await popup.getByRole('link', { name: 'Try the demo' }).click();

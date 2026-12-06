@@ -276,6 +276,12 @@
     #checkReport dt { font-weight: 600; }
     #checkReport > * { margin-top: .4rem; }
     #checkReport button { padding: .35rem .6rem; cursor: pointer; }
+    .pt-check-options summary { cursor: pointer; }
+    .pt-check-options label { margin: .5rem 0; }
+    .pt-check-field-note {
+      width: 100%; padding: .35rem; margin-top: .2rem; font: inherit;
+      background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    }
   </style>
 </head>
 <body>
@@ -366,7 +372,7 @@
         <button class="btn btn-ghost" id="checkEditor" aria-describedby="checkHint">Check editor</button>
         <a href="qa/demo.html" target="_blank" rel="noopener">Try the demo</a>
       </div>
-      <p class="help-text" id="checkHint">Select an empty test editor first. The check writes a short sample and leaves it for inspection.</p>
+      <p class="help-text" id="checkHint">Select an empty test editor. The check types a short sample. A page that autosaves or sends on Enter may save or send it.</p>
       <div id="checkReport" aria-live="polite"></div>
     </section>
     <div id="status" class="status" style="display: none;"></div>

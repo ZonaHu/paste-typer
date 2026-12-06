@@ -38,8 +38,11 @@ and only for the feature you invoke:
   as if you had entered them in its fields.
 - **Check editor** writes its built-in sample into the empty editor you select and
   compares the text visible there. The report stays in the open popup. If you export
-  it, the downloaded file includes the sample, observed result, field type and
-  site origin. Review the report before sharing it.
+  it, the downloaded file includes the sample, field type, host and editor
+  origins, and the observed result when readback completes. An interrupted
+  check reports its attempted input and stop reason. You can explicitly add
+  URL paths and a note to a download. URL query strings, fragments and
+  credentials are omitted. Review optional paths and any note before sharing.
 - **Your speed / typo-rate slider settings** — stored in `chrome.storage.local`.
 - **The floating UI's last on-screen position** — stored in `chrome.storage.local`.
 - **The currently focused element on the active tab** — read only to know where

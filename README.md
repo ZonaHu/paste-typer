@@ -107,11 +107,20 @@ saved mapping** removes the column-to-field mapping stored on this device.
 **Check editor** runs a fixed text sample in an empty test field you select. Click the field
 on your test page, open Paste Typer, then click **Check editor**. Compare the expected
 and observed text, including line breaks, and download the reproduction steps. The
-sample stays in the field and may be saved by the site. The report reads the editor
-500 ms after the final simulated edit. Use it to check the visible text in that
-run. Server saves and physical keyboard or IME behavior require separate checks.
-Single-line text and search
-inputs run the character check with a space in place of the newline.
+site receives the sample and may save or send it through its own input handlers.
+The report reads the editor
+500 ms after the final simulated edit. It sends Enter in a textarea, Shift+Enter
+in a rich editor, and a space in a single-line field. The report identifies how
+the text was read. Server saves, physical keyboard input and IME composition
+require separate checks.
+
+If the editor reports an interruption after input begins, you can download an **Incomplete** report
+with the attempted sample and the reason it stopped. Inspect any partial text
+before retrying. For an embedded editor, the report tells the recipient which
+host to open and which editor site to look for. Use **Add details to download**
+to include the page path and a short field or setup note when the recipient
+needs to find the exact example. Page paths are optional and may contain
+private identifiers.
 
 Open **Try the demo** in the popup or open [the standalone demo](qa/demo.html) from a
 local copy in Chrome. Choose a working editor, one that drops a line break, or one

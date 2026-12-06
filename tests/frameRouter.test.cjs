@@ -367,3 +367,88 @@ test('editor check refuses an inaccessible, removed, or ambiguous focused frame'
     assert.ok(!sent.some(item => item.message.action === 'checkEditor'), state);
   }
 });
+
+test('editor reports carry the pinned host and selected document locations', async () => {
+  const { router, frames, chrome } = setup();
+  frames[0].url = 'https://parent.test/host?session=private#section';
+  frames[1].url = 'https://editor.test/inside?draft=private#editor';
+  chrome.tabs.get = async () => ({ active: true, url: frames[0].url });
+  const embedded = await router.route(1, { action: 'checkEditor' });
+  assert.equal(embedded.hostUrl, frames[0].url);
+  assert.equal(embedded.editorUrl, frames[1].url);
+  assert.equal(embedded.embedded, true);
+  frames[0].child = null;
+  const direct = await router.route(1, { action: 'checkEditor' });
+  assert.equal(direct.editorUrl, frames[0].url);
+  assert.equal(direct.embedded, false);
+});
+
+test('navigation returns only a partial check from the original document', async () => {
+  for (const status of ['incomplete', 'complete']) {
+    const { router, frames, chrome } = setup();
+    let change;
+    chrome.tabs.onUpdated = { addListener(fn) { change = fn; }, removeListener() {} };
+    const send = chrome.tabs.sendMessage;
+    chrome.tabs.sendMessage = async (id, message, target) => {
+      if (message.action !== 'checkEditor') return send(id, message, target);
+      assert.equal(target.documentId, 'editor');
+      change(id, { url: 'https://parent.test/next' });
+      return { success: true, result: { status, reason: 'target-changed', attempted: 1,
+        expected: 'Café🙂\nLine B', actual: null, target: 'Textarea' } };
+    };
+    const check = router.route(1, { action: 'checkEditor' });
+    if (status === 'incomplete') {
+      const result = await check;
+      assert.equal(result.hostUrl, frames[0].url);
+      assert.equal(result.editorUrl, frames[1].url);
+      assert.equal(result.result.status, 'incomplete');
+    } else {
+      await assert.rejects(check, /interrupt/i);
+    }
+  }
+});
+
+test('permission discovery includes the actively selected open-shadow iframe', async () => {
+  const { router, chrome } = setup();
+  const frame = { src: 'https://interactive.test/demo', matches: () => true };
+  const host = { shadowRoot: { activeElement: frame } };
+  chrome.scripting.executeScript = async ({ func }) => {
+    const context = { window: { parent: {}, top: {} }, location: { href: 'https://host.test/' },
+      document: { activeElement: host, querySelectorAll: () => [] } };
+    const result = vm.runInNewContext('(' + func.toString() + ')()', context);
+    return [{ documentId: 'parent', frameId: 0, result }];
+  };
+  assert.deepEqual([...(await router.frames(1))[0].embeddedUrls], ['https://interactive.test/demo']);
+});
+
+test('shadow frame selection requires a receipt from the registered document origin', async () => {
+  const { router, chrome } = setup();
+  const registered = [
+    { frameId: 0, documentId: 'host', result: { origin: 'https://host.test', receipt: 'host' } },
+    { frameId: 5, documentId: 'child', result: { origin: 'https://editor.test', receipt: 'child' } }
+  ];
+  for (const origin of ['https://other.test', 'https://editor.test']) {
+    const replies = [
+      [{ frameId: 0, documentId: 'host', result: { path: '', child: -1 } }],
+      registered,
+      [{ documentId: 'host', result: { receipt: 'child', origin } },
+        { documentId: 'child', result: { leaf: true } }]
+    ];
+    chrome.scripting.executeScript = async () => replies.shift();
+    const run = {};
+    const ids = ['host', 'child'];
+    assert.deepEqual([...await router.focusedEditorPath(1, ids, run)],
+      origin === 'https://editor.test' ? ids : []);
+  }
+});
+
+test('a running ordinary-frame check stops when focus moves into a shadow iframe', async () => {
+  const { router, chrome } = setup();
+  const ids = ['parent', 'editor'];
+  let queries = 0;
+  chrome.scripting.executeScript = async () => {
+    if (++queries > 1) throw new Error('must not discover a new route during a running check');
+    return [{ frameId: 0, documentId: 'parent', result: { path: '', child: -1 } }];
+  };
+  assert.deepEqual([...await router.focusedEditorPath(1, ids, { checkDocuments: ids })], []);
+});

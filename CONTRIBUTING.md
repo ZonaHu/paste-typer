@@ -55,10 +55,11 @@ PT_TEST_DEPS=/path/to/test-deps node tests/rowFill.integration.cjs
 PT_TEST_DEPS=/path/to/test-deps node tests/rowSession.integration.cjs
 ```
 
-Editor QA exercises real Chrome editing commands, ProseMirror, the toolbar,
-embedded frames, the offline demo, and downloaded reproduction reports. Use the
-Playwright, esbuild and ProseMirror dependencies in the editor compatibility
-setup below.
+Editor QA exercises real Chrome editing commands, ProseMirror and Tiptap
+key bindings, the popup, shadow-hosted frames, the offline demo and partial
+results. Its download test reopens the exported host in a fresh tab and checks
+that the same embedded field loses the same character. Use the dependencies
+in the editor compatibility setup below.
 
 ```bash
 PT_TEST_DEPS=/path/to/test-deps node tests/editorCheckProbe.integration.cjs

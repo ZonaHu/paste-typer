@@ -159,9 +159,9 @@ class PopupController {
     button.disabled = true;
     report.textContent = 'Checking the selected editor…';
     try {
-      const { result, origin } = await this.sendMessageToTab({ action: 'checkEditor' });
+      const { result, origin, hostUrl, editorUrl, embedded } = await this.sendMessageToTab({ action: 'checkEditor' });
       if (!result) throw new Error('Refresh the test page and select its empty editor again.');
-      PTEditorCheckReport.render(report, result, { origin, version: chrome.runtime.getManifest().version });
+      PTEditorCheckReport.render(report, result, { origin, hostUrl, editorUrl, embedded, version: chrome.runtime.getManifest().version });
     } catch (error) {
       report.textContent = error.message;
     } finally {
