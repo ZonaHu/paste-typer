@@ -194,6 +194,40 @@ const server = http.createServer((req, res) => { res.setHeader('Content-Type', '
       assert.match(await panel.locator('#status').innerText(), /Candidate/);
       assert.equal(await fill.innerText(), 'Fill row 1');
     }
+    // The same visible words can have different line-breaking behavior.
+    const mixedSpaces = 'Jean\u00a0Luc Martin';
+    const otherSpaces = 'Jean Luc\u00a0Martin';
+    const regularSpaces = '  Jean  Luc ';
+    const renderedSpaces = '\u00a0\u00a0Jean\u00a0\u00a0Luc\u00a0';
+    await page.reload();
+    const richField = page.getByLabel('Summary editor');
+    const nativeField = page.getByLabel('First name');
+    await richField.evaluate((el, text) => { el.textContent = text; }, otherSpaces);
+    await nativeField.fill(otherSpaces);
+    await panel.locator('#file').setInputFiles({ name: 'spaces.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Rich,Native\n' + [mixedSpaces, mixedSpaces, regularSpaces, regularSpaces, regularSpaces]
+        .map(s => [s, s].join(',')).join('\n')) });
+    await map.nth(0).selectOption({ label: 'Summary editor' });
+    await map.nth(1).selectOption({ label: 'First name' });
+    await panel.locator('#saveMap').click();
+    for (const [row, expectedRich, expectedNative, counts] of [
+      [1, mixedSpaces, mixedSpaces, 'Direct: 1. Typed: 1. Already matched: 0.'],
+      [2, mixedSpaces, mixedSpaces, 'Direct: 0. Typed: 0. Already matched: 2.'],
+      [3, regularSpaces, regularSpaces, 'Direct: 1. Typed: 1. Already matched: 0.'],
+      [4, renderedSpaces, regularSpaces, 'Direct: 0. Typed: 0. Already matched: 2.'],
+      [5, renderedSpaces, regularSpaces, 'Direct: 0. Typed: 1. Already matched: 1.'],
+    ]) {
+      if (row === 4) await richField.evaluate((el, text) => { el.innerHTML = '<span></span>'; el.firstChild.textContent = text; }, renderedSpaces);
+      if (row === 5) await richField.evaluate(el => {
+        el.textContent = '';
+        el.addEventListener('change', () => { el.textContent = el.textContent.replace(/ /g, '\u00a0'); }, { once: true });
+      });
+      await fill.click();
+      await panel.locator('#controls:enabled').waitFor();
+      assert.equal(await panel.locator('#status').innerText(), `Filled row ${row} of 5. ${counts}`);
+      assert.equal(await richField.textContent(), expectedRich);
+      assert.equal(await nativeField.inputValue(), expectedNative);
+    }
     console.log('PASS toolbar, saved mapping, fast inputs, grapheme fallback, empty cells, preflight, page binding and retry');
   } finally { await context?.close(); server.close(); fs.rmSync(temp,{recursive:true,force:true}); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

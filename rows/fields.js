@@ -84,7 +84,19 @@ async function editMappedRow(request) {
       if (!match) throw new Error(`${entry.column}: field missing, unavailable or ambiguous. Check the mapping.`);
       return match.el;
     }
-    const read = el => el.isContentEditable ? el.innerText.replace(/\u00a0/g, ' ') : el.value;
+    function read(el) {
+      if (!el.isContentEditable) return el.value;
+      // innerText collapses boundary and repeated spaces in a plain text node.
+      return el.childElementCount ? el.innerText : el.textContent;
+    }
+    function matchesValue(el, value) {
+      const actual = read(el);
+      if (actual === value) return true;
+      // Rich editors can render a typed space as NBSP. An explicit NBSP in the
+      // source must still occur at that exact position.
+      return el.isContentEditable && actual.replace(/\u00a0/g,
+        (space, index) => value[index] === ' ' ? ' ' : space) === value;
+    }
     const available = fields();
     if (!entries.length || new Set(entries.map(entry => entry.key)).size !== entries.length)
       throw new Error('Choose a different field for each mapped column.');
@@ -103,7 +115,7 @@ async function editMappedRow(request) {
     for (const entry of entries) {
       let el = resolve(entry, fields());
       const value = entry.value;
-      if (read(el) === value) { counts.unchanged++; continue; }
+      if (matchesValue(el, value)) { counts.unchanged++; continue; }
       lastField = el;
       el.focus();
       const original = read(el);
@@ -125,11 +137,11 @@ async function editMappedRow(request) {
         }
         await delay(0); // Let a controlled field reconcile input before committing the edit.
         el = resolve(entry, fields());
-        if (read(el) === value) {
+        if (matchesValue(el, value)) {
           el.dispatchEvent(new Event('change', { bubbles: true }));
           await delay(0);
           el = resolve(entry, fields());
-          if (read(el) === value) { counts.direct++; continue; }
+          if (matchesValue(el, value)) { counts.direct++; continue; }
         }
       }
       // Retry only an untouched/reverted value. Appending to a partial rewrite can duplicate data.
@@ -167,7 +179,7 @@ async function editMappedRow(request) {
       if (resolve(entry, fields()) !== el) throw new Error(`${entry.column}: the field changed. Review before retrying.`);
       el.dispatchEvent(new Event('change', { bubbles: true }));
       await delay(0);
-      if (read(resolve(entry, fields())) !== value) throw new Error(`${entry.column}: the page did not retain the value.`);
+      if (!matchesValue(resolve(entry, fields()), value)) throw new Error(`${entry.column}: the page did not retain the value.`);
       counts.typed++;
     }
     restoreTarget(); // Commit the last field's blur before verifying the row.
@@ -175,7 +187,7 @@ async function editMappedRow(request) {
     await delay(32);
     const finalFields = fields();
     for (const entry of entries) {
-      if (read(resolve(entry, finalFields)) !== entry.value) throw new Error(`${entry.column}: value changed during this row.`);
+      if (!matchesValue(resolve(entry, finalFields), entry.value)) throw new Error(`${entry.column}: value changed during this row.`);
     }
     return { counts };
   } catch (error) {
