@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v1.3.1 — 2026-12-05
+
+- The popup explains how to choose a field before opening Paste Typer or use **Navigate** while keeping a draft in the popup. [PR #47](https://github.com/ZonaHu/paste-typer/pull/47)
+- If an update leaves a floating panel open, Paste Typer keeps its draft visible and explains how to continue typing from the popup or save your work and refresh. [PR #48](https://github.com/ZonaHu/paste-typer/pull/48)
+
 ## v1.3.0 — 2026-12-05
 
 Rich text, code and terminal editors, fields inside web components, and split phone/date boxes accept typed text.
