@@ -55,6 +55,17 @@ PT_TEST_DEPS=/path/to/test-deps node tests/rowFill.integration.cjs
 PT_TEST_DEPS=/path/to/test-deps node tests/rowSession.integration.cjs
 ```
 
+Editor QA exercises real Chrome editing commands, ProseMirror and Tiptap
+key bindings, the popup, shadow-hosted frames, the offline demo and partial
+results. Its download test reopens the exported host in a fresh tab and checks
+that the same embedded field loses the same character. Use the dependencies
+in the editor compatibility setup below.
+
+```bash
+PT_TEST_DEPS=/path/to/test-deps node tests/editorCheckProbe.integration.cjs
+PT_TEST_DEPS=/path/to/test-deps node tests/editorCheck.integration.cjs
+```
+
 Navigate has a disposable Chrome regression for field filtering, nested rich-text
 editors, selected-field preference, dynamic page changes, the popup-to-typing
 flow, and Chrome Web Store restrictions:

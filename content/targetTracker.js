@@ -15,7 +15,14 @@ class TargetTracker {
     document.addEventListener('keyup', () => {
       this.capture(this.activeElement(), document.hasFocus?.() === false);
     }, true);
-    document.addEventListener('pointerup', e => this.capture(target(e)), true);
+    document.addEventListener('pointerup', e => {
+      const clicked = target(e);
+      // A paragraph or inline span inherits editability, but keyboard events
+      // go to its focused editing host. Respect any intervening control.
+      const host = clicked?.isContentEditable && clicked.closest(
+        '[contenteditable], [tabindex], input, textarea, select, button, a[href], [role="button"]');
+      this.capture(host && host.hasAttribute('contenteditable') && host === this.activeElement() ? host : clicked);
+    }, true);
     this.capture(this.activeElement());
   }
 

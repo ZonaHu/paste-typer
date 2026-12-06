@@ -104,6 +104,28 @@ editors are excluded. Use **Stop filling** in the row window or the Stop shortcu
 on the form tab to interrupt a row. Keep the row window open while you work. Imported rows stay in its memory, and **Forget
 saved mapping** removes the column-to-field mapping stored on this device.
 
+**Check editor** runs a fixed text sample in an empty test field you select. Click the field
+on your test page, open Paste Typer, then click **Check editor**. Compare the expected
+and observed text, including line breaks, and download the reproduction steps. The
+site receives the sample and may save or send it through its own input handlers.
+The report reads the editor
+500 ms after the final simulated edit. It sends Enter in a textarea, Shift+Enter
+in a rich editor, and a space in a single-line field. The report identifies how
+the text was read. Server saves, physical keyboard input and IME composition
+require separate checks.
+
+If the editor reports an interruption after input begins, you can download an **Incomplete** report
+with the attempted sample and the reason it stopped. Inspect any partial text
+before retrying. For an embedded editor, the report tells the recipient which
+host to open and which editor site to look for. Use **Add details to download**
+to include the page path and a short field or setup note when the recipient
+needs to find the exact example. Page paths are optional and may contain
+private identifiers.
+
+Open **Try the demo** in the popup or open [the standalone demo](qa/demo.html) from a
+local copy in Chrome. Choose a working editor, one that drops a line break, or one
+that drops an emoji. The demo works without installing the extension.
+
 **Floating UI** — open it from the popup when you need the controls to stay visible while you work.
 
 **Support development** — Paste Typer remains free. If it helps you, the optional

@@ -58,7 +58,12 @@ class PasteTyper {
         sendResponse({ hasTarget: !!targetTracker.getTarget() || GoogleDocsAdapter.detect(),
           invalidTarget: !!targetTracker.element && !targetTracker.getTarget(),
           changedAt: targetTracker.changedAt, focused: document.hasFocus(), isFillingRow: !!this.rowFillToken,
-          isTyping: this.isTyping || this.startingSession != null || this.clearingSession != null || !!this.pendingInput || !!this.rowFillToken });
+          isTyping: this.editInProgress, checkingEditor: !!this.checkingEditor });
+      } else if (request.action === 'checkEditor') {
+        this.checkEditor(request.token).then(sendResponse).catch(error => sendResponse({ success: false, error: error.message }));
+      } else if (request.action === 'cancelEditorCheck') {
+        if (this.checkingEditor && request.token === this.checkingEditor) this.sessionId++;
+        sendResponse({ success: true });
       } else if (request.action === 'fillMappedRow') {
         editMappedRow(request).then(sendResponse);
       } else if (request.action === 'stopMappedRow') {
@@ -720,6 +725,49 @@ class PasteTyper {
     return bestElement;
   }
 
+  get editInProgress() {
+    return this.isTyping || this.startingSession != null || this.clearingSession != null ||
+      !!this.pendingInput || !!this.rowFillToken;
+  }
+
+  async checkEditor(token) {
+    if (this.editInProgress) throw new Error('Finish the current edit before checking this editor.');
+    const el = targetTracker.getTarget();
+    if (!el || el !== targetTracker.activeElement()) throw new Error('Click an empty test editor on the page first.');
+    if (GoogleDocsAdapter.detect() || (el.isContentEditable && this.isProtectedBlockEditor(el))) {
+      throw new Error('Choose a text box or simple editable region with readable text.');
+    }
+    const sessionId = this.sessionId;
+    const url = location.href;
+    const topLocation = () => {
+      try { return window.top.location.href; }
+      catch { return null; } // Ask the router when this frame cannot read its parent.
+    };
+    const topUrl = topLocation();
+    // A sibling or parent frame can regain focus while this frame still
+    // remembers its own active element. Recheck the browser's full focus chain.
+    const confirmPage = window !== window.top
+      ? () => chrome.runtime.sendMessage({ action: 'ptCheckEditorPage', token })
+      : undefined;
+    // A toolbar popup can own window focus while its tab is still visible.
+    let leftPage = document.hidden;
+    const onVisibility = () => { if (document.hidden) leftPage = true; };
+    document.addEventListener('visibilitychange', onVisibility);
+    const isCurrent = () => !leftPage && !document.hidden && sessionId === this.sessionId &&
+      location.href === url && topLocation() === topUrl &&
+      targetTracker.element === el && targetTracker.activeElement() === el;
+    this.checkingEditor = token;
+    try {
+      this.pendingInput = PTEditorCheck.run(el, { isCurrent, confirmPage });
+      const result = await this.pendingInput;
+      return { success: true, result, origin: location.origin };
+    } finally {
+      document.removeEventListener('visibilitychange', onVisibility);
+      this.checkingEditor = false;
+      this.pendingInput = null;
+    }
+  }
+
   async stopMappedRow(token) {
     if (!this.rowFillToken || token !== this.rowFillToken) return;
     this.rowFillStopped = true;
@@ -774,6 +822,7 @@ class PasteTyper {
   }
 
   async resetTyping() {
+    if (this.checkingEditor) throw new Error('An editor check is in progress.');
     if (this.rowFillToken) throw new Error('A row is being filled. Stop it or wait before clearing.');
     if (this.clearingSession != null) throw new Error('Clear is already in progress.');
     this.requireRecoveryTarget();

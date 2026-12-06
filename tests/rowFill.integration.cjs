@@ -42,7 +42,9 @@ const server = http.createServer((req, res) => { res.setHeader('Content-Type', '
     const cdp = await context.browser().newBrowserCDPSession();
     const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
     const page = context.pages()[0]; await page.goto(url);
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+    const isExtensionWorker = worker => worker.url() === `chrome-extension://${id}/background.js`;
+    const worker = context.serviceWorkers().find(isExtensionWorker) ||
+      await context.waitForEvent('serviceworker', { predicate: isExtensionWorker });
     const tab = await worker.evaluate(async url => (await chrome.tabs.query({})).find(t => t.url === url).id, url);
     const popup = await context.newPage();
     await popup.addInitScript(tab => { chrome.tabs.query = async () => [{ id: tab }]; }, tab);

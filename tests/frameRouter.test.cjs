@@ -32,6 +32,12 @@ function setup({ denied = false, running = false, partial = false, legacy = fals
         documentId: frame.documentId, result: frame.frameId === 0 ||
         (!denied && (docs || frame.frameId !== 9)) ? { url: frame.url,
         embeddedUrls: frame.embeddedUrls || [], googleDocsInputSink: !!frame.googleDocsInputSink } : null }));
+      if (target.documentIds) return frames.filter(frame => target.documentIds.includes(frame.documentId)).map(frame => ({
+        documentId: frame.documentId, frameId: frame.frameId, result: {
+          path: frame.path ?? (frame.frameId === 0 ? '' : '/0'),
+          child: 'child' in frame ? frame.child : frame.frameId === 0 ? 0 : null
+        }
+      }));
       const id = target.frameIds[0];
       if (files) {
         injected.push(id); injectedFiles.push([...files]);
@@ -42,7 +48,7 @@ function setup({ denied = false, running = false, partial = false, legacy = fals
       }
       return [{ result: { hasTyper: loaded.has(id), hasFloating: floatingLoaded.has(id), hasTypoRate: typoRateLoaded.has(id), legacyBridge: legacy && id === legacyFrame } }];
     } },
-    tabs: { sendMessage: async (tabId, message, options) => {
+    tabs: { get: async () => ({ active: true, url: 'https://parent.test/' }), sendMessage: async (tabId, message, options) => {
       sent.push({ tabId, message, options });
       if (docs && message.action === 'getTargetInfo' && options.frameId === 9) {
         return { hasTarget: true, changedAt: 200, isTyping: false, focused: true };
@@ -54,7 +60,7 @@ function setup({ denied = false, running = false, partial = false, legacy = fals
     } },
     runtime: { onMessage: { addListener(fn) { listeners.push(fn); } } }
   };
-  const context = vm.createContext({ chrome, URL, Map, Set, console });
+  const context = vm.createContext({ chrome, URL, Map, Set, console, crypto: require('node:crypto').webcrypto });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../frameRouter.js'), 'utf8'), context);
   return { router: vm.runInContext('frameRouter', context), sent, injected, injectedFiles, frames, chrome, listeners,
     restart: () => vm.runInContext('new FrameRouter()', context) };
@@ -293,4 +299,156 @@ test('Chrome Web Store injection restrictions produce actionable guidance', asyn
   chrome.scripting.executeScript = async () => { throw new Error('The extensions gallery cannot be scripted.'); };
   await assert.rejects(router.route(1, { action: 'startInputNavigation' }), /Chrome Web Store.*regular website/);
   assert.equal(sent.length, 0);
+});
+
+test('editor check refuses a tab with an active edit, including in another frame', async () => {
+  const { router, sent } = setup({ running: true });
+  await assert.rejects(router.route(12, { action: 'checkEditor' }), /edit|typing/i);
+  assert.ok(!sent.some(item => item.message.action === 'checkEditor'));
+});
+
+test('editor checks participate in the tab edit lock and use the selected document', async () => {
+  const { router, chrome } = setup();
+  let started, finish;
+  const receiving = new Promise(resolve => { started = resolve; });
+  const send = chrome.tabs.sendMessage;
+  chrome.tabs.sendMessage = async (id, message, target) => {
+    if (message.action !== 'checkEditor') return send(id, message, target);
+    started(target.documentId);
+    return new Promise(resolve => { finish = resolve; });
+  };
+  const check = router.route(12, { action: 'checkEditor' });
+  assert.equal(await receiving, 'editor');
+  try {
+    await assert.rejects(router.route(12, { action: 'resetTyping' }, 0), /edit/i);
+    await assert.rejects(router.route(12, { action: 'startTyping' }, 0), /edit/i);
+  } finally {
+    finish({ success: true });
+    await check;
+  }
+});
+
+test('editor check does not send input after switching away from its tab', async () => {
+  const { router, chrome, sent } = setup();
+  chrome.tabs.get = async () => ({ active: false });
+  await assert.rejects(router.route(12, { action: 'checkEditor' }), /tab/i);
+  assert.ok(!sent.some(item => item.message.action === 'checkEditor'));
+});
+
+test('editor check follows the active iframe chain when older targets have equal or newer timestamps', async () => {
+  const { router, frames, sent, chrome } = setup();
+  frames.push({ frameId: 10, documentId: 'sibling', url: 'https://editor.test/', path: '/2' });
+  frames.push({ frameId: 11, documentId: 'nested', url: 'https://editor.test/', path: '/2/0' });
+  const send = chrome.tabs.sendMessage;
+  for (const parentTime of [100, 101]) {
+    chrome.tabs.sendMessage = async (id, message, target) => message.action === 'getTargetInfo'
+      ? { hasTarget: true, focused: false, changedAt: target.frameId === 0 ? parentTime : 100 }
+      : send(id, message, target);
+    for (const [child, doc] of [[0, 'editor'], [2, 'sibling'], [null, 'parent']]) {
+      frames[0].child = child;
+      await router.route(1, { action: 'checkEditor' });
+      assert.equal(sent.at(-1).options.documentId, doc);
+    }
+    frames[0].child = 2;
+    const sibling = frames.find(frame => frame.frameId === 10);
+    sibling.child = 0;
+    await router.route(1, { action: 'checkEditor' });
+    assert.equal(sent.at(-1).options.documentId, 'nested');
+    sibling.child = null;
+  }
+});
+
+test('editor check refuses an inaccessible, removed, or ambiguous focused frame', async () => {
+  for (const state of ['denied', 'removed', 'ambiguous']) {
+    const { router, frames, sent } = setup({ denied: state === 'denied' });
+    if (state === 'removed') frames[0].child = 3;
+    if (state === 'ambiguous') frames.push({ frameId: 10, documentId: 'duplicate', url: 'https://editor.test/', path: '/0' });
+    await assert.rejects(router.route(1, { action: 'checkEditor' }), /frame|editor/i);
+    assert.ok(!sent.some(item => item.message.action === 'checkEditor'), state);
+  }
+});
+
+test('editor reports carry the pinned host and selected document locations', async () => {
+  const { router, frames, chrome } = setup();
+  frames[0].url = 'https://parent.test/host?session=private#section';
+  frames[1].url = 'https://editor.test/inside?draft=private#editor';
+  chrome.tabs.get = async () => ({ active: true, url: frames[0].url });
+  const embedded = await router.route(1, { action: 'checkEditor' });
+  assert.equal(embedded.hostUrl, frames[0].url);
+  assert.equal(embedded.editorUrl, frames[1].url);
+  assert.equal(embedded.embedded, true);
+  frames[0].child = null;
+  const direct = await router.route(1, { action: 'checkEditor' });
+  assert.equal(direct.editorUrl, frames[0].url);
+  assert.equal(direct.embedded, false);
+});
+
+test('navigation returns only a partial check from the original document', async () => {
+  for (const status of ['incomplete', 'complete']) {
+    const { router, frames, chrome } = setup();
+    let change;
+    chrome.tabs.onUpdated = { addListener(fn) { change = fn; }, removeListener() {} };
+    const send = chrome.tabs.sendMessage;
+    chrome.tabs.sendMessage = async (id, message, target) => {
+      if (message.action !== 'checkEditor') return send(id, message, target);
+      assert.equal(target.documentId, 'editor');
+      change(id, { url: 'https://parent.test/next' });
+      return { success: true, result: { status, reason: 'target-changed', attempted: 1,
+        expected: 'Café🙂\nLine B', actual: null, target: 'Textarea' } };
+    };
+    const check = router.route(1, { action: 'checkEditor' });
+    if (status === 'incomplete') {
+      const result = await check;
+      assert.equal(result.hostUrl, frames[0].url);
+      assert.equal(result.editorUrl, frames[1].url);
+      assert.equal(result.result.status, 'incomplete');
+    } else {
+      await assert.rejects(check, /interrupt/i);
+    }
+  }
+});
+
+test('permission discovery includes the actively selected open-shadow iframe', async () => {
+  const { router, chrome } = setup();
+  const frame = { src: 'https://interactive.test/demo', matches: () => true };
+  const host = { shadowRoot: { activeElement: frame } };
+  chrome.scripting.executeScript = async ({ func }) => {
+    const context = { window: { parent: {}, top: {} }, location: { href: 'https://host.test/' },
+      document: { activeElement: host, querySelectorAll: () => [] } };
+    const result = vm.runInNewContext('(' + func.toString() + ')()', context);
+    return [{ documentId: 'parent', frameId: 0, result }];
+  };
+  assert.deepEqual([...(await router.frames(1))[0].embeddedUrls], ['https://interactive.test/demo']);
+});
+
+test('shadow frame selection requires a receipt from the registered document origin', async () => {
+  const { router, chrome } = setup();
+  const registered = [
+    { frameId: 0, documentId: 'host', result: { origin: 'https://host.test', receipt: 'host' } },
+    { frameId: 5, documentId: 'child', result: { origin: 'https://editor.test', receipt: 'child' } }
+  ];
+  for (const origin of ['https://other.test', 'https://editor.test']) {
+    const replies = [
+      [{ frameId: 0, documentId: 'host', result: { path: '', child: -1 } }],
+      registered,
+      [{ documentId: 'host', result: { receipt: 'child', origin } },
+        { documentId: 'child', result: { leaf: true } }]
+    ];
+    chrome.scripting.executeScript = async () => replies.shift();
+    const run = {};
+    const ids = ['host', 'child'];
+    assert.deepEqual([...await router.focusedEditorPath(1, ids, run)],
+      origin === 'https://editor.test' ? ids : []);
+  }
+});
+
+test('a running ordinary-frame check stops when focus moves into a shadow iframe', async () => {
+  const { router, chrome } = setup();
+  const ids = ['parent', 'editor'];
+  let queries = 0;
+  chrome.scripting.executeScript = async () => {
+    if (++queries > 1) throw new Error('must not discover a new route during a running check');
+    return [{ frameId: 0, documentId: 'parent', result: { path: '', child: -1 } }];
+  };
+  assert.deepEqual([...await router.focusedEditorPath(1, ids, { checkDocuments: ids })], []);
 });
