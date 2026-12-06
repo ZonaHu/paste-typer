@@ -78,6 +78,16 @@ PT_TEST_DEPS=/path/to/test-deps node tests/typoRate.integration.cjs
 Use the test-only Playwright setup below. Node tests check deterministic 0%, 5%
 and 10% probability boundaries for both controls and the context menu.
 
+### Creator recording
+
+Run the Creator integration in a disposable Chrome profile with Playwright. It picks a real textarea, retakes over its own edits, downloads the WebM, and decodes its video frames and narration to check both cue times.
+
+```sh
+PT_TEST_DEPS=/path/to/test-deps node tests/creator.integration.cjs
+```
+
+Set `PT_CREATOR_COMMONMARK=1` to include a public CommonMark editor smoke test. That check edits its local demo field and requires a network connection.
+
 For ordinary-field insertion changes, run `tests/standardInput.integration.cjs`
 with the same test-only Playwright setup described below:
 

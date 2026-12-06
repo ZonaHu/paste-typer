@@ -152,6 +152,17 @@ class FrameRouter {
 
   async route(tabId, message, preferredFrameId) {
     const active = this.edits.get(tabId);
+    if (active?.action === 'creator') {
+      if (message.action === 'stopTyping') {
+        active.port.postMessage({ type: 'stop' });
+        await active.done;
+        return { success: true };
+      }
+      if (['startTyping', 'fillMappedRow', 'resetTyping', 'startInputNavigation', 'selectCurrentInput',
+          'findAndHighlightInputs', 'navigateNext', 'navigatePrevious'].includes(message.action)) {
+        throw new Error('Stop the Creator take before changing the selected field.');
+      }
+    }
     if (active?.action === 'fillMappedRow' &&
         (message.action === 'stopTyping' || message.action === 'stopMappedRow' && message.token === active.token)) {
       active.stopped = true;
@@ -206,6 +217,9 @@ class FrameRouter {
         run.sent = true;
       }
       return chrome.tabs.sendMessage(tabId, message, target);
+    }
+    if (message.action === 'resetTyping' && available.some(candidate => candidate.info.isCreatorRunning)) {
+      throw new Error('Stop the Creator take before clearing.');
     }
     if (message.action === 'resetTyping' && available.some(candidate => candidate.info.isFillingRow)) {
       throw new Error('A row is being filled. Stop it or wait before clearing.');
@@ -535,7 +549,46 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   return true;
 });
 
+// A take and an existing row/typing command must never start in separate frames
+// of the same tab. Closing the Creator window also releases its reservation.
+chrome.runtime.onConnect?.addListener(port => {
+  if (port.name !== 'pt-creator-lease' ||
+      port.sender?.url?.split('#')[0] !== chrome.runtime.getURL('creator/panel.html')) return;
+  const tabId = Number(new URL(port.sender.url).hash.slice(1));
+  if (!Number.isInteger(tabId) || tabId <= 0) return;
+  let stopped;
+  const done = new Promise(resolve => { stopped = resolve; });
+  const run = { action: 'creator', port, done };
+  const release = () => {
+    if (frameRouter.edits.get(tabId) === run) frameRouter.edits.delete(tabId);
+    stopped();
+  };
+  port.onDisconnect.addListener(release);
+  port.onMessage.addListener(async message => {
+    if (message.type !== 'reserve') return;
+    try {
+      if (frameRouter.edits.has(tabId)) throw new Error('Another edit is already running.');
+      frameRouter.edits.set(tabId, run);
+      const { available } = await frameRouter.prepare(tabId);
+      if (!available.some(frame => frame.documentId === message.documentId)) throw new Error('Pick the field again.');
+      if (available.some(frame => frame.info.isTyping)) throw new Error('Another edit is already running.');
+      if (frameRouter.edits.get(tabId) === run) port.postMessage({ type: 'reserved' });
+    } catch (error) {
+      release();
+      try { port.postMessage({ type: 'error', message: error.message }); } catch { /* Panel closed. */ }
+    }
+  });
+});
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'ptCreatorFrames') {
+    if (sender.url !== chrome.runtime.getURL('creator/panel.html') + '#' + request.tabId ||
+        !Number.isInteger(request.tabId)) return;
+    frameRouter.prepare(request.tabId)
+      .then(({ available }) => sendResponse({ documents: available.map(frame => frame.documentId) }))
+      .catch(error => sendResponse({ error: error.message }));
+    return true;
+  }
   if (request.action === 'ptRows') {
     if (sender.url?.split('#')[0] !== chrome.runtime.getURL('rows/panel.html') ||
         !Number.isInteger(request.tabId) || !request.documentId) return;

@@ -96,7 +96,8 @@ class PopupController {
       });
     }
 
-    document.getElementById('openRows')?.addEventListener('click', () => this.openRowWindow());
+    document.getElementById('openCreator')?.addEventListener('click', () => this.openToolWindow('creator'));
+    document.getElementById('openRows')?.addEventListener('click', () => this.openToolWindow('rows'));
 
     this.loadClipboardButton.addEventListener('click', () => {
       this.loadFromClipboard();
@@ -152,15 +153,16 @@ class PopupController {
     });
   }
 
-  async openRowWindow() {
+  async openToolWindow(tool) {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const panelUrl = chrome.runtime.getURL('rows/panel.html');
+      if (tool === 'creator' && !/^https?:/.test(tab?.url || '')) throw new Error('Open Creator on a website with a text field.');
+      const panelUrl = chrome.runtime.getURL(tool + '/panel.html');
       const url = panelUrl + '#' + tab.id;
       const panels = await chrome.tabs.query({ url: panelUrl + '*' });
       const existing = panels.find(panel => panel.url === url);
       if (existing) await chrome.windows.update(existing.windowId, { focused: true });
-      else await chrome.windows.create({ url, type: 'popup', width: 480, height: 650 });
+      else await chrome.windows.create({ url, type: 'popup', width: tool === 'creator' ? 610 : 480, height: tool === 'creator' ? 760 : 650 });
       window.close();
     } catch (error) { this.showStatus(error.message, 'error'); }
   }

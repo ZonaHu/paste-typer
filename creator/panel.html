@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Creator Studio · Paste Typer</title>
+  <link rel="icon" href="../icon32.png">
+  <link rel="stylesheet" href="panel.css">
+  <script defer src="../content/graphemes.js"></script>
+  <script defer src="timing.js"></script>
+  <script defer src="connection.js"></script>
+  <script defer src="recording.js"></script>
+  <script defer src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <div class="shell identity"><img src="../icon32.png" width="26" height="26" alt="">Paste Typer</div>
+  </header>
+  <main class="shell">
+    <h1>Creator Studio</h1>
+    <p class="intro">Time your typing to a voice-over and record the target tab.</p>
+    <section class="target" aria-label="Typing target">
+      <div><h2>Typing target</h2><p id="target">Choose a field on the original tab.</p></div>
+      <button type="button" id="pick">Pick a field</button>
+    </section>
+    <fieldset id="draft">
+      <legend class="sr-only">Take settings</legend>
+      <div class="field">
+        <label for="audio">Narration</label>
+        <input type="file" id="audio" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.webm" aria-describedby="audio-info">
+        <p class="help" id="audio-info">Choose an audio file from your device.</p>
+        <audio hidden controls preload="metadata" id="listen" aria-label="Listen to your narration"></audio>
+      </div>
+      <div class="field">
+        <label for="text">Script</label>
+        <textarea id="text" rows="4" placeholder="Enter the text to type into the field." spellcheck="true"></textarea>
+      </div>
+      <div class="timing">
+        <div class="field keyword">
+          <label for="keyword">Keyword or phrase</label>
+          <input type="text" id="keyword" placeholder="Appears once in the script" autocomplete="off" aria-describedby="timing-help">
+        </div>
+        <div class="field">
+          <label for="cue">Keyword cue</label>
+          <div class="seconds"><input id="cue" type="number" step="0.001" min="0" inputmode="decimal" aria-describedby="timing-help"><span aria-hidden="true">s</span></div>
+        </div>
+        <div class="field">
+          <label for="end">Finish typing</label>
+          <div class="seconds"><input id="end" type="number" step="0.001" min="0" inputmode="decimal" aria-describedby="timing-help"><span aria-hidden="true">s</span></div>
+        </div>
+        <p id="timing-help" class="help">Times are in seconds from the start of the narration. The whole keyword appears at the cue.</p>
+      </div>
+    </fieldset>
+    <section class="output" id="output" aria-label="Latest recording" hidden>
+      <div class="output-heading"><h2>Latest recording</h2><a id="download" download>Download WebM</a></div>
+      <video id="movie" controls playsinline preload="metadata" aria-label="Latest recording"></video>
+    </section>
+  </main>
+  <footer>
+    <div class="shell">
+      <div id="sharing" hidden><span>Sharing the target tab</span><button type="button" id="share-stop">Stop sharing</button></div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="report" id="result" hidden></p>
+      <div class="actions">
+        <button type="button" id="preview" disabled>Preview take</button>
+        <button type="button" class="primary" id="record" disabled>Record take</button>
+        <button type="button" class="stop" id="stop" hidden>Stop take</button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
