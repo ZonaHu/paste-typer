@@ -100,6 +100,24 @@ function installCurrentCopy() {
     await worker.evaluate(settings => chrome.storage.local.set({
       upgradeFixture: 'preserved', pasteTyperSettings: settings
     }), legacySettings);
+    const panelPage = await context.newPage();
+    await panelPage.goto(url + '?open-panel');
+    const panelTabId = await findTab(panelPage.url());
+    await route({ action: 'toggleFloatingUI' }, panelTabId);
+    const oldPanel = panelPage.locator('#paste-typer-floating-ui');
+    await oldPanel.locator('#startTyping').waitFor();
+    await waitForSettings(oldPanel);
+    // Model a draft that has not been saved to extension storage.
+    await oldPanel.locator('#textInput').evaluate(field => { field.value = 'Local panel draft'; });
+    await panelPage.locator('#input').fill('Unsaved page work');
+    await oldPanel.locator('#textInput').focus();
+    const closedPanelPage = await context.newPage();
+    await closedPanelPage.goto(url + '?closed-panel');
+    const closedPanelId = await findTab(closedPanelPage.url());
+    await route({ action: 'toggleFloatingUI' }, closedPanelId);
+    const visiblePanel = closedPanelPage.locator('#paste-typer-floating-ui:visible');
+    await visiblePanel.locator('#closeBtn').click();
+    await visiblePanel.waitFor({ state: 'hidden' });
     installCurrentCopy();
     const oldWorker = worker;
     const newWorker = context.waitForEvent('serviceworker', {
@@ -143,6 +161,78 @@ function installCurrentCopy() {
     const preservedSettings = (await worker.evaluate(() => chrome.storage.local.get('pasteTyperSettings'))).pasteTyperSettings;
     for (const key of ['text', 'speed', 'typoChance']) assert.equal(preservedSettings[key], legacySettings[key]);
     console.log('PASS saved Unicode source, legacy privacy default, speed and 5% typo setting survive upgrade');
+    const openPanel = () => route({ action: 'toggleFloatingUI' }, panelTabId);
+    const recovery = await openPanel();
+    assert.equal(await oldPanel.count(), 1, 'opening a panel after an update must not overlay a stale panel');
+    assert.equal(recovery.success, false);
+    assert.match(recovery.error, /draft.*refresh/i);
+    assert.equal(await oldPanel.locator('#textInput').inputValue(), 'Local panel draft');
+    assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
+    await oldPanel.locator('#textInput').focus();
+    const unselected = await route({ action: 'startTyping', text: 'X', speed: 10, typoChance: 0 }, panelTabId);
+    assert.equal(unselected.success, false, 'a stale panel must not send the draft into a fallback field');
+    assert.match(unselected.error, /select|choose/i);
+    const unselectedClear = await route({ action: 'resetTyping' }, panelTabId);
+    assert.equal(unselectedClear.success, false);
+    await panelPage.evaluate(() => {
+      const button = document.createElement('button');
+      button.textContent = 'Page action';
+      document.body.appendChild(button);
+      button.focus();
+    });
+    assert.equal((await route({ action: 'startTyping', text: 'X', speed: 10, typoChance: 0 }, panelTabId)).success,
+      false, 'focusing a page button does not select a field for recovery');
+    assert.equal((await route({ action: 'resetTyping' }, panelTabId)).success, false);
+    assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
+    assert.equal(await panelPage.locator('#other').inputValue(), 'UNTOUCHED');
+    const popup = await context.newPage();
+    await popup.addInitScript(id => { chrome.tabs.query = async () => [{ id }]; }, panelTabId);
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    await waitForSettings(popup);
+    await popup.locator('#openFloatingUI').click();
+    await popup.locator('#status').filter({ hasText: recovery.error }).waitFor();
+    assert.equal(await popup.locator('#textInput').inputValue(), legacySettings.text);
+    const draft = await oldPanel.locator('#textInput').inputValue();
+    await popup.locator('#textInput').fill(draft);
+    await popup.locator('#findInputs').click();
+    await popup.locator('#navigationStatus').filter({ hasText: 'Input 1 / 2' }).waitFor();
+    await popup.locator('#nextInput').click();
+    await popup.locator('#navigationStatus').filter({ hasText: 'Input 2 / 2' }).waitFor();
+    await popup.locator('#selectInput').click();
+    const expected = await panelPage.locator('#other').evaluate((field, text) =>
+      field.value.slice(0, field.selectionStart) + text + field.value.slice(field.selectionEnd), draft);
+    await popup.locator('#startTyping').click();
+    await panelPage.waitForFunction(value => document.getElementById('other').value === value, expected);
+    await done(panelTabId);
+    assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
+    assert.equal(await oldPanel.locator('#textInput').inputValue(), draft);
+    await popup.close();
+    await panelPage.reload();
+    // A page-owned ID collision must neither block the real panel nor be removed.
+    await panelPage.evaluate(() => {
+      const host = document.createElement('div');
+      host.id = 'paste-typer-floating-ui';
+      const root = host.attachShadow({ mode: 'open' });
+      const header = document.createElement('div');
+      header.className = 'floating-header';
+      header.textContent = 'Page widget';
+      const body = document.createElement('div');
+      body.className = 'floating-container';
+      body.append(document.createElement('button'));
+      root.append(header, body);
+      document.body.appendChild(host);
+    });
+    assert.equal((await openPanel()).success, true);
+    await oldPanel.locator('#startTyping').waitFor();
+    assert.equal(await oldPanel.locator('#startTyping').count(), 1);
+    assert.equal(await oldPanel.first().evaluate(host => host.shadowRoot.textContent), 'Page widget');
+    await panelPage.close();
+    assert.equal((await route({ action: 'toggleFloatingUI' }, closedPanelId)).success, true);
+    await visiblePanel.locator('#startTyping').waitFor();
+    assert.equal(await visiblePanel.count(), 1);
+    await closedPanelPage.close();
+    await worker.evaluate(settings => chrome.storage.local.set({ pasteTyperSettings: settings }), legacySettings);
+    console.log('PASS open-panel upgrade preserves drafts, permits toolbar typing, and reopens after refresh');
     let oldTab;
     try { oldTab = await route({ action: 'startInputNavigation' }); }
     catch (error) { oldTab = { error: error.message }; }

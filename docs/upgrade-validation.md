@@ -5,6 +5,11 @@ An unpacked reload exercises receiver recovery, but cannot establish the behavio
 of a Chrome Web Store update or an installation disabled by a permission change.
 Keep those acceptance checks open until an affected installation is available.
 
+If Floating UI was open during an update, the existing panel may still show
+your draft. To use it now, copy the draft into the toolbar popup, check the
+target field and press **Start**. To open a fresh floating panel, save the
+draft and any edits on the page, refresh that tab, then choose **Floating UI**.
+
 ## Recorded evidence
 
 Observed on 2026-11-06 UTC (2026-11-05 in Toronto):

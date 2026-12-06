@@ -151,11 +151,32 @@ class PasteTyper {
           total: this.availableInputs.length
         });
       } else if (request.action === 'toggleFloatingUI') {
-        this.toggleFloatingUI();
-        sendResponse({success: true});
+        sendResponse(this.toggleFloatingUI());
       }
       return true;
     });
+  }
+
+  hasPreviousFloatingPanel() {
+    // After an update the DOM of a panel can outlive its controller.
+    for (const host of document.querySelectorAll('div#paste-typer-floating-ui')) {
+      const root = host.shadowRoot;
+      if (!root || !host.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const fullPanel = root.querySelector('.pt-root .floating-header button#closeBtn') &&
+        root.querySelector('.pt-root textarea#textInput');
+      const fallback = root.querySelector('.floating-header')?.textContent === 'Paste Typer' &&
+        root.querySelector('.floating-container > p + button.btn-primary')?.textContent === 'Close';
+      if (fullPanel || fallback) return true;
+    }
+    return false;
+  }
+
+  requireRecoveryTarget() {
+    // A fresh controller cannot infer where the previous panel meant to type.
+    if (document.body && !this.floatingContainer?.isConnected &&
+        this.hasPreviousFloatingPanel() && !targetTracker.getTarget()) {
+      throw new Error('Choose the destination field with Navigate and Select, or click the field and reopen Paste Typer.');
+    }
   }
 
   toggleFloatingUI() {
@@ -175,9 +196,13 @@ class PasteTyper {
         floatingContainer.style.display = 'none';
         this.floatingUIController?.stopProgressTracking();
       }
-      return;
+      return { success: true };
     }
-    
+
+    if (this.hasPreviousFloatingPanel()) {
+      return { success: false, error: 'An older floating panel is still open. If it has a draft, copy it into the popup, choose the destination with Navigate and Select, then press Start. To reopen Floating UI, save your work and refresh this page.' };
+    }
+
     // Create Floating UI container with Shadow DOM (for style isolation and drag support)
     floatingContainer = document.createElement('div');
     this.floatingContainer = floatingContainer;
@@ -209,6 +234,7 @@ class PasteTyper {
     
     // Load saved position
     this.loadFloatingUIPosition(floatingContainer);
+    return { success: true };
   }
 
   async _loadFloatingUIContent(shadowRoot, container) {
@@ -393,6 +419,7 @@ class PasteTyper {
     }
 
     if (this.pendingInput) throw new Error('The previous input is still settling. Try Start again.');
+    this.requireRecoveryTarget();
     const sessionId = ++this.sessionId;
     this.startingSession = sessionId;
     // 使用适配器系统
@@ -722,6 +749,7 @@ class PasteTyper {
 
   async resetTyping() {
     if (this.clearingSession != null) throw new Error('Clear is already in progress.');
+    this.requireRecoveryTarget();
     const stopping = this.stopTyping();
     const sessionId = this.sessionId;
     this.clearingSession = sessionId;
