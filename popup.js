@@ -445,12 +445,6 @@ class PopupController {
     this.elementInfo.appendChild(code);
     this.elementInfo.appendChild(trailing);
 
-    if (!isEditable) {
-      this.elementInfo.appendChild(document.createElement('br'));
-      const hint = document.createElement('small');
-      hint.textContent = 'Use "Find Input Fields" to locate text areas';
-      this.elementInfo.appendChild(hint);
-    }
     this.elementInfo.style.display = 'block';
   }
 

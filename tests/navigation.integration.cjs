@@ -143,6 +143,30 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('#search').inputValue(), '');
       await popup.close();
     });
+    await check('first-use guidance and private draft survive choosing the second field with Navigate', async () => {
+      await page.goto(`http://127.0.0.1:${server.address().port}/focused`);
+      const panel = await context.newPage();
+      await panel.addInitScript(tabId => { chrome.tabs.query = async () => [{ id: tabId }]; }, tabId);
+      await panel.goto(`chrome-extension://${id}/popup.html`);
+      const start = panel.getByRole('button', {name: 'Start', exact: true});
+      assert.equal(await start.getAttribute('aria-describedby'), 'targetHint');
+      assert.equal(await panel.locator('#targetHint').isVisible(), true);
+      await panel.locator('#elementInfo').filter({ hasText: 'not editable' }).waitFor();
+      assert.doesNotMatch(await panel.locator('#elementInfo').innerText(), /Find Input Fields/);
+      await panel.locator('#rememberText').uncheck();
+      await panel.locator('#textInput').fill('My draft');
+      await panel.locator('#typoChanceSlider').fill('0');
+      await panel.getByRole('button', {name: 'Navigate', exact: true}).click();
+      await panel.locator('#navigationStatus').filter({hasText: 'Input 1 / 2'}).waitFor();
+      await panel.getByRole('button', {name: 'Next', exact: true}).click();
+      await panel.locator('#navigationStatus').filter({hasText: 'Input 2 / 2'}).waitFor();
+      await panel.getByRole('button', {name: 'Select', exact: true}).click();
+      assert.equal(await panel.locator('#textInput').inputValue(), 'My draft');
+      await start.click();
+      await page.waitForFunction(() => document.querySelector('#message').value === 'My draft');
+      assert.equal(await page.locator('#search').inputValue(), '');
+      await panel.close();
+    });
     if (process.env.PT_WEB_STORE_CHECK === '1') await check('Chrome Web Store restriction is explained', async () => {
       const store = await context.newPage();
       await store.goto('https://chromewebstore.google.com/', { waitUntil: 'domcontentloaded', timeout: 20000 });
