@@ -591,7 +591,9 @@ class PopupController {
       this.rememberText.disabled = this.deleteSavedText.disabled = false;
       if (settings) {
         
-        if (currentSource && settings.rememberText && settings.text && !this.textEdited) {
+        // An empty selection can already be waiting for a paste before the first input event.
+        if (currentSource && settings.rememberText && settings.text && !this.textEdited &&
+            document.activeElement !== this.textInput) {
           this.textInput.value = settings.text;
         }
         
