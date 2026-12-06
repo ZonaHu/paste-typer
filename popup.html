@@ -268,6 +268,14 @@
     .support-footer a:hover { text-decoration: underline; }
     .support-footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
     .support-provider { margin-top: 2px; color: var(--faint); font-size: 10px; }
+    .qa-section { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+    .qa-section .row { align-items: center; }
+    .qa-section a { color: var(--accent-strong); font-size: 12px; }
+    #checkReport { overflow-wrap: anywhere; font-size: 12px; }
+    #checkReport dd { white-space: pre-wrap; font-family: ui-monospace, monospace; }
+    #checkReport dt { font-weight: 600; }
+    #checkReport > * { margin-top: .4rem; }
+    #checkReport button { padding: .35rem .6rem; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -353,6 +361,14 @@
       </div>
     </div>
 
+    <section class="qa-section" aria-label="Editor check">
+      <div class="row">
+        <button class="btn btn-ghost" id="checkEditor" aria-describedby="checkHint">Check editor</button>
+        <a href="qa/demo.html" target="_blank" rel="noopener">Try the demo</a>
+      </div>
+      <p class="help-text" id="checkHint">Select an empty test editor first. The check writes a short sample and leaves it for inspection.</p>
+      <div id="checkReport" aria-live="polite"></div>
+    </section>
     <div id="status" class="status" style="display: none;"></div>
     <div id="frameAccess" class="card" style="display: none;">
       <label for="frameOrigin">Allow access to an embedded editor's site</label>
@@ -368,6 +384,7 @@
   </div>
 
   <script src="content/typoRate.js"></script>
+  <script src="content/editorCheckReport.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -27,7 +27,7 @@ function installCurrentCopy() {
       fs.copyFileSync(path.join(root, entry.name), path.join(extension, entry.name));
     }
   }
-  for (const dir of ['content', 'rows']) {
+  for (const dir of ['content', 'rows', 'qa']) {
     fs.cpSync(path.join(root, dir), path.join(extension, dir), { recursive: true });
   }
   grantFixtureOrigin();
@@ -36,9 +36,9 @@ function installCurrentCopy() {
   let context;
   try {
     fs.mkdirSync(extension);
-    // Current releases include enough fixtures to exceed Node's 1 MiB default.
-    const archive = execFileSync('git', ['archive', oldRef], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
-    execFileSync('tar', ['-x', '-C', extension], { input: archive });
+    const archive = path.join(scratch, 'previous-version.tar');
+    execFileSync('git', ['archive', '--output', archive, oldRef], { cwd: root });
+    execFileSync('tar', ['-xf', archive, '-C', extension]);
     grantFixtureOrigin();
     const oldVersion = JSON.parse(fs.readFileSync(path.join(extension, 'manifest.json'))).version;
     const currentVersion = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'))).version;
@@ -97,7 +97,12 @@ function installCurrentCopy() {
         if (ready) return;
         await new Promise(resolve => setTimeout(resolve, 20));
       }
-      throw new Error('Upgraded UI did not load the saved source and settings.');
+      const values = await controls.locator('#textInput').evaluate(el => {
+        const root = el.getRootNode();
+        return { text: el.value, speed: root.querySelector('#speedSlider').value,
+          typoChance: root.querySelector('#typoChanceSlider').value, focused: root.activeElement?.id };
+      });
+      throw new Error('Upgraded UI did not load the fixture settings: ' + JSON.stringify(values));
     };
     await worker.evaluate(settings => chrome.storage.local.set({
       upgradeFixture: 'preserved', pasteTyperSettings: settings
@@ -245,6 +250,7 @@ function installCurrentCopy() {
     const pageKinds = oldTab.count > 0 ? ['already-open', 'refreshed', 'new'] : ['refreshed', 'new'];
     for (const kind of pageKinds) {
       const target = kind === 'new' ? await context.newPage() : page;
+      await target.bringToFront();
       const targetUrl = kind === 'new' ? url + '?new=1' : url;
       if (kind === 'refreshed') await target.reload();
       else if (kind === 'new') await target.goto(targetUrl);
@@ -279,8 +285,10 @@ function installCurrentCopy() {
       await done(targetId);
       assert.equal(await target.locator('#input').inputValue(), stopped + 'PANEL');
       await panel.locator('#closeBtn').click();
-      // Restore the fixture settings before checking the next upgraded page.
-      await worker.evaluate(settings => chrome.storage.local.set({ pasteTyperSettings: settings }), legacySettings);
+      // The floating panel saves edits asynchronously. Restore the fixture
+      // through the same queue before checking the next upgraded page.
+      await worker.evaluate(settings => settingsQueue.then(() =>
+        chrome.storage.local.set({ pasteTyperSettings: settings })), legacySettings);
       console.log(`PASS ${kind} page: Navigate, exact Start, Stop, Floating Start and saved settings`);
     }
     const rowPage = await context.newPage();
@@ -298,6 +306,17 @@ function installCurrentCopy() {
     const stored = await worker.evaluate(() => chrome.storage.local.get('pasteTyperSettings'));
     assert.equal(stored.pasteTyperSettings.text, legacySettings.text);
     console.log('PASS upgraded installation fills a mapped row and preserves the saved draft');
+    await rowPage.bringToFront();
+    await rowPage.evaluate(() => {
+      const field = document.createElement('textarea');
+      field.id = 'qa'; document.body.append(field); field.focus();
+    });
+    const checked = await route({ action: 'checkEditor' }, await findTab(rowPage.url()));
+    assert.equal(checked.success, true, checked.error);
+    assert.equal(checked.result.actual, 'Café🙂\nLine B');
+    assert.equal(await rowPage.locator('#other').inputValue(), 'UNTOUCHED');
+    assert.equal(await rowPage.locator('#input').inputValue(), 'Renée');
+    console.log('PASS upgraded installation checks an empty editor without changing other fields');
     console.log('ENVIRONMENT', JSON.stringify({ chrome: context.browser().version(), os: os.platform(), release: os.release(), from: oldRef, oldVersion, to: manifest.version }));
     console.log('NOT TESTED: real Web Store update; permission-disabled installation recovery.');
   } finally {

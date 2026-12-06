@@ -2,7 +2,7 @@
 // in unrelated inputs and allow multiple frames to race when answering.
 const PT_CONTENT_FILES = [
   'content/typoRate.js',
-  'content/graphemes.js',
+  'content/graphemes.js', 'content/editorCheck.js',
   'content/inputAdapter.js', 'content/targetTracker.js',
   'content/googleDocsAdapter.js', 'content/standardInputAdapter.js',
   'content/splitCodeInputAdapter.js',
@@ -150,6 +150,43 @@ class FrameRouter {
     return { available, missingOrigins: [...missing].sort(), docsInputSinkFrameIds };
   }
 
+  async focusedEditorPath(tabId, documentIds) {
+    // A toolbar popup can own focus while each frame still remembers its
+    // active element. Follow the active frame elements from the top down.
+    const snapshots = await chrome.scripting.executeScript({
+      target: { tabId, documentIds }, world: 'ISOLATED',
+      func: () => {
+        // Comparing indexed WindowProxy objects works across origins without
+        // reading another document or exposing a selector or a field value.
+        function childIndex(parent, child) {
+          for (let i = 0; i < parent.length; i++) if (parent[i] === child) return i;
+          return -1;
+        }
+        let path = '';
+        for (let child = window; child !== window.top; child = child.parent) {
+          const index = childIndex(child.parent, child);
+          if (index < 0) return null;
+          path = '/' + index + path;
+        }
+        const active = targetTracker.activeElement();
+        if (!active?.isConnected) return null;
+        const child = active.matches('iframe, frame') ? childIndex(window, active.contentWindow) : null;
+        return { path, child };
+      }
+    });
+    const documents = [];
+    let path = '';
+    while (true) {
+      const matches = snapshots.filter(item => item.result?.path === path);
+      if (matches.length !== 1) return [];
+      const { documentId, result } = matches[0];
+      documents.push(documentId);
+      if (result.child === null) return documents;
+      if (!Number.isInteger(result.child) || result.child < 0) return [];
+      path += '/' + result.child;
+    }
+  }
+
   async route(tabId, message, preferredFrameId) {
     const active = this.edits.get(tabId);
     if (active?.action === 'fillMappedRow' &&
@@ -177,17 +214,33 @@ class FrameRouter {
       if (this.edits.get(tabId) === active) this.edits.delete(tabId);
       return { success: true };
     }
-    const edit = ['startTyping', 'resetTyping', 'fillMappedRow'].includes(message.action);
+    const edit = ['startTyping', 'resetTyping', 'fillMappedRow', 'checkEditor'].includes(message.action);
     if (!edit) return this.dispatch(tabId, message, preferredFrameId);
     if (active) throw new Error('Another edit is already running. Stop it or wait before starting.');
     // Reserve the tab before probing its frames. Two simultaneous starts must
     // not both see it idle and then edit different documents.
     const run = { action: message.action, token: message.token, documentId: message.documentId };
     this.edits.set(tabId, run);
+    let onNavigation;
+    if (message.action === 'checkEditor') {
+      // A top-level SPA route change can leave a cross-origin editor iframe alive.
+      const token = crypto.randomUUID();
+      run.token = token;
+      message = { ...message, token };
+      onNavigation = (changedId, change) => {
+        if (changedId !== tabId || (!change.url && change.status !== 'loading')) return;
+        run.stopped = true;
+        if (run.sent) chrome.tabs.sendMessage(tabId, { action: 'cancelEditorCheck', token }, run.target).catch(() => {});
+      };
+      chrome.tabs.onUpdated?.addListener(onNavigation);
+    }
     try {
       run.done = this.dispatch(tabId, message, preferredFrameId, run);
-      return await run.done;
+      const result = await run.done;
+      if (onNavigation && run.stopped) throw new Error('Editor check interrupted. Select the editor again.');
+      return result;
     } finally {
+      if (onNavigation) chrome.tabs.onUpdated?.removeListener(onNavigation);
       if (this.edits.get(tabId) === run) this.edits.delete(tabId);
     }
   }
@@ -207,6 +260,12 @@ class FrameRouter {
       }
       return chrome.tabs.sendMessage(tabId, message, target);
     }
+    if (message.action === 'resetTyping' && available.some(candidate => candidate.info.checkingEditor)) {
+      throw new Error('An editor check is in progress.');
+    }
+    if (message.action === 'checkEditor' && available.some(candidate => candidate.info.isTyping)) {
+      throw new Error('Another edit is in progress. Finish it before checking the editor.');
+    }
     if (message.action === 'resetTyping' && available.some(candidate => candidate.info.isFillingRow)) {
       throw new Error('A row is being filled. Stop it or wait before clearing.');
     }
@@ -214,7 +273,12 @@ class FrameRouter {
       throw new Error('Typing is already running. Stop it before selecting another editor.');
     }
     let frame;
-    if (message.action === 'toggleFloatingUI') {
+    if (message.action === 'checkEditor') {
+      run.checkDocuments = await this.focusedEditorPath(tabId, available.map(candidate => candidate.documentId));
+      const documentId = run.checkDocuments.at(-1);
+      if (!documentId) throw new Error('The focused editor frame is unavailable. Check site access and select the editor again.');
+      frame = available.find(candidate => candidate.documentId === documentId);
+    } else if (message.action === 'toggleFloatingUI') {
       frame = available.find(candidate => candidate.frameId === 0);
     } else if (preferredFrameId !== undefined) {
       frame = available.find(candidate => candidate.frameId === preferredFrameId);
@@ -254,6 +318,13 @@ class FrameRouter {
     // documentId prevents a navigation between probe and command from typing
     // into a different document that happens to reuse the same frameId.
     const target = frame.documentId ? { documentId: frame.documentId } : { frameId: frame.frameId };
+    if (message.action === 'checkEditor') {
+      const tab = await chrome.tabs.get(tabId);
+      run.topUrl = available.find(candidate => candidate.frameId === 0)?.url;
+      if (!tab.active || !run.topUrl || tab.url !== run.topUrl) {
+        throw new Error('The test tab changed. Open the test page and select its editor again.');
+      }
+    }
     if (run) {
       if (run.stopped) throw new Error('The edit was stopped.');
       run.sent = true;
@@ -536,6 +607,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'ptCheckEditorPage') {
+    // Confirm the selected ancestor chain for this running check only.
+    const run = frameRouter.edits.get(sender.tab?.id);
+    if (run?.action !== 'checkEditor' || run.token !== request.token ||
+        !sender.documentId || run.target?.documentId !== sender.documentId) {
+      sendResponse(false);
+      return;
+    }
+    Promise.all([chrome.tabs.get(sender.tab.id), frameRouter.focusedEditorPath(sender.tab.id, run.checkDocuments)])
+      .then(([tab, documents]) => sendResponse(!run.stopped && tab.active &&
+        tab.url === run.topUrl && documents.at(-1) === sender.documentId))
+      .catch(() => sendResponse(false));
+    return true;
+  }
   if (request.action === 'ptRows') {
     if (sender.url?.split('#')[0] !== chrome.runtime.getURL('rows/panel.html') ||
         !Number.isInteger(request.tabId) || !request.documentId) return;
@@ -554,7 +639,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   const actions = ['startTyping', 'stopTyping', 'pauseTyping', 'resumeTyping',
     'resetTyping', 'getActiveElement', 'findAndHighlightInputs', 'getTypingProgress',
     'startInputNavigation', 'stopInputNavigation', 'selectCurrentInput',
-    'navigatePrevious', 'navigateNext', 'toggleFloatingUI'];
+    'navigatePrevious', 'navigateNext', 'toggleFloatingUI', 'checkEditor'];
+  if (request.message?.action === 'checkEditor' && sender.url !== chrome.runtime.getURL('popup.html')) return;
   if (request.action === 'ptRoute' && !actions.includes(request.message?.action)) return;
   const operation = request.action === 'ptPrepare'
     ? frameRouter.prepare(tabId).then(result => ({ success: true, missingOrigins: result.missingOrigins }))

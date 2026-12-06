@@ -36,6 +36,10 @@ and only for the feature you invoke:
   `chrome.storage.local`, under a hash of the page URL and column headers.
   **Forget saved mapping** deletes that mapping. The site receives form values
   as if you had entered them in its fields.
+- **Check editor** writes its built-in sample into the empty editor you select and
+  compares the text visible there. The report stays in the open popup. If you export
+  it, the downloaded file includes the sample, observed result, field type and
+  site origin. Review the report before sharing it.
 - **Your speed / typo-rate slider settings** — stored in `chrome.storage.local`.
 - **The floating UI's last on-screen position** — stored in `chrome.storage.local`.
 - **The currently focused element on the active tab** — read only to know where
