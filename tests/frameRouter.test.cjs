@@ -13,6 +13,7 @@ function setup({ denied = false, running = false, partial = false, legacy = fals
   const injectedFiles = [];
   const session = {};
   const listeners = [];
+  const connections = [];
   const frames = docs ? [
     { frameId: 0, documentId: 'docs', url: 'https://docs.google.com/document/d/fixture/edit' },
     { frameId: 7, documentId: 'docs-input', url: 'about:blank', googleDocsInputSink: true }
@@ -52,11 +53,12 @@ function setup({ denied = false, running = false, partial = false, legacy = fals
         : { hasTarget: true, changedAt: 1, isTyping: false, focused: false };
       return { success: true };
     } },
-    runtime: { onMessage: { addListener(fn) { listeners.push(fn); } } }
+    runtime: { getURL: file => 'chrome-extension://test/' + file,
+      onConnect: { addListener(fn) { connections.push(fn); } }, onMessage: { addListener(fn) { listeners.push(fn); } } }
   };
   const context = vm.createContext({ chrome, URL, Map, Set, console });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../frameRouter.js'), 'utf8'), context);
-  return { router: vm.runInContext('frameRouter', context), sent, injected, injectedFiles, frames, chrome, listeners,
+  return { router: vm.runInContext('frameRouter', context), sent, injected, injectedFiles, frames, chrome, listeners, connections,
     restart: () => vm.runInContext('new FrameRouter()', context) };
 }
 
@@ -293,4 +295,51 @@ test('Chrome Web Store injection restrictions produce actionable guidance', asyn
   chrome.scripting.executeScript = async () => { throw new Error('The extensions gallery cannot be scripted.'); };
   await assert.rejects(router.route(1, { action: 'startInputNavigation' }), /Chrome Web Store.*regular website/);
   assert.equal(sent.length, 0);
+});
+
+function creatorLease(connect, url = 'chrome-extension://test/creator/panel.html#1') {
+  let handle, close;
+  const replies = [];
+  connect({ name: 'pt-creator-lease', sender: { url }, postMessage: m => replies.push(m),
+    onMessage: { addListener(fn) { handle = fn; } }, onDisconnect: { addListener(fn) { close = fn; } } });
+  return { handle, close, replies };
+}
+
+test('Creator reserves its entire tab and the normal Stop command reaches the panel', async () => {
+  const { router, connections } = setup();
+  const lease = creatorLease(connections[0]);
+  await lease.handle({ type: 'reserve', documentId: 'editor' });
+  assert.equal(lease.replies.at(-1).type, 'reserved');
+  for (const action of ['startTyping', 'resetTyping', 'fillMappedRow', 'navigateNext']) {
+    await assert.rejects(router.route(1, { action }), /Stop the Creator take/);
+  }
+  const stopping = router.route(1, {action: 'stopTyping'});
+  assert.equal(lease.replies.at(-1).type, 'stop');
+  assert.equal(router.edits.size, 1, 'Stop waits for the ongoing Creator edit to settle');
+  lease.close();
+  assert.equal((await stopping).success, true);
+  assert.equal((await router.route(1, { action: 'startTyping' })).success, true);
+});
+
+test('Creator rejects an inaccessible document and an ongoing edit in a different frame', async () => {
+  for (const [running, doc, reason] of [[false, 'gone', /Pick the field/], [true, 'parent', /edit/]]) {
+    const { router, connections } = setup({running});
+    const lease = creatorLease(connections[0]);
+    await lease.handle({ type: 'reserve', documentId: doc });
+    assert.match(lease.replies.at(-1).message, reason);
+    assert.equal(router.edits.size, 0);
+  }
+});
+
+test('untrusted panels and stale lease disconnects cannot affect another take', async () => {
+  const { router, connections } = setup();
+  assert.equal(creatorLease(connections[0], 'https://site.test/creator/panel.html#1').handle, undefined);
+  const first = creatorLease(connections[0]);
+  const second = creatorLease(connections[0]);
+  await first.handle({type: 'reserve', documentId: 'parent'});
+  await second.handle({type: 'reserve', documentId: 'parent'});
+  assert.match(second.replies.at(-1).message, /already running/);
+  second.close();
+  assert.equal(router.edits.size, 1);
+  first.close();
 });

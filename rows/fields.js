@@ -46,7 +46,7 @@ async function editMappedRow(request) {
     if (request.action === 'list') {
       return { page, fields: Array.from(fields().values()).filter(Boolean).map(({key,label}) => ({key,label})) };
     }
-    if (pasteTyper.rowFillToken || pasteTyper.isTyping || pasteTyper.startingSession != null ||
+    if (pasteTyper.creatorRun || pasteTyper.rowFillToken || pasteTyper.isTyping || pasteTyper.startingSession != null ||
         pasteTyper.clearingSession != null || pasteTyper.pendingInput) throw new Error('Another edit is in progress.');
     pasteTyper.rowFillToken = request.token;
     pasteTyper.rowFillStopped = false;

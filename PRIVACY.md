@@ -36,6 +36,15 @@ and only for the feature you invoke:
   `chrome.storage.local`, under a hash of the page URL and column headers.
   **Forget saved mapping** deletes that mapping. The site receives form values
   as if you had entered them in its fields.
+- **Creator Studio** decodes the narration file you choose in its extension window.
+  The selected website receives the typed script. Your narration, script, cue and
+  current recording stay in memory until you close the window. On the first
+  recording, Chrome asks you to choose a tab to share. A temporary marker lets
+  Creator verify the shared tab locally. It removes the marker before recording
+  the original tab’s visible content, including other information
+  on that page, together with your narration. Sharing can stay active for retakes.
+  Use **Stop sharing** in Studio or Chrome to end it. The microphone
+  and site audio are excluded. Download saves a WebM file on your device.
 - **Your speed / typo-rate slider settings** — stored in `chrome.storage.local`.
 - **The floating UI's last on-screen position** — stored in `chrome.storage.local`.
 - **The currently focused element on the active tab** — read only to know where

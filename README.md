@@ -49,6 +49,7 @@ Paste Typer types it for you. It dispatches synthetic `keydown` / `keypress` / `
 - **Ace and CodeMirror 5 code editors**, typed literally without auto-indent
 - **xterm.js web terminals**, with Enter for each newline
 - **Fields inside web components** (open and closed shadow DOM) and split phone/date boxes that move to the next box
+- **Creator Studio** records a selected tab with your narration and types an editable script to two timing cues
 - **Input navigation mode** to step through editable fields on a page
 - **Zero dependencies, zero network requests** — everything runs locally
 
@@ -80,6 +81,20 @@ could also delete other blocks or the page title. Use the editor's own selection
 and delete controls there.
 Start remains unavailable while Clear is working. Stop cancels pending Clear steps
 and waits for any edit already dispatched before reporting that it has stopped.
+
+### Creator Studio
+
+On the website you want to film, open Paste Typer and click **Creator · Record a typing take**.
+
+1. Choose a local narration file, such as WAV or MP3. Enter the script and a word or phrase that appears exactly once.
+2. Set when the **whole keyword** should be visible and when the **last character** should appear, in seconds from the start of the narration. If the keyword ends the script, set both times to the same value.
+3. Click **Pick a field**, then click a visible text box or textarea on the original tab. Creator appends to the field. Keep that tab visible.
+4. **Preview** rehearses in the actual field. **Record** opens Chrome’s sharing picker. Choose the original website tab. A brief on-page marker verifies the shared tab and disappears before recording. The WebM contains the target tab’s picture and your full narration, including any audio after typing ends.
+5. Edit the script or timing and record again. Creator replaces only the previous take it can still verify. If you edit the field yourself, pick it again to start from its current text. Download a take you want to keep before replacing it or closing the window. The tab stays shared for one-click retakes until you stop sharing or close Studio.
+
+The studio reports both measured times after a take. Browser and editor latency can shift them. This first version supports ordinary text, search, telephone and URL inputs with a text selection, plus textareas. Rich editors, canvases and password fields are outside its scope. Standard typing, Navigate and Fill rows remain free.
+
+### Other typing controls
 
 **Right-click menu** — copy text, right-click the target field, choose "Paste as typed text".
 

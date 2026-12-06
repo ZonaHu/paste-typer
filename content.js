@@ -58,7 +58,9 @@ class PasteTyper {
         sendResponse({ hasTarget: !!targetTracker.getTarget() || GoogleDocsAdapter.detect(),
           invalidTarget: !!targetTracker.element && !targetTracker.getTarget(),
           changedAt: targetTracker.changedAt, focused: document.hasFocus(), isFillingRow: !!this.rowFillToken,
-          isTyping: this.isTyping || this.startingSession != null || this.clearingSession != null || !!this.pendingInput || !!this.rowFillToken });
+          isCreatorRunning: !!this.creatorRun,
+          isTyping: this.isTyping || this.startingSession != null || this.clearingSession != null ||
+            !!this.pendingInput || !!this.rowFillToken || !!this.creatorRun });
       } else if (request.action === 'fillMappedRow') {
         editMappedRow(request).then(sendResponse);
       } else if (request.action === 'stopMappedRow') {
@@ -417,6 +419,7 @@ class PasteTyper {
   }
 
   async startTyping(text, useActiveElement = true) {
+    if (this.creatorRun) throw new Error('A Creator take is in progress. Stop it before typing.');
     if (this.rowFillToken) throw new Error('A row is being filled. Stop it or wait before starting.');
     if (this.clearingSession != null) throw new Error('Clear is still in progress. Stop it or wait before starting.');
     if (this.isTyping || this.startingSession != null) {
@@ -727,6 +730,10 @@ class PasteTyper {
   }
 
   async stopTyping() {
+    if (this.creatorRun) {
+      await this.creatorRun.stop();
+      return;
+    }
     if (this.rowFillToken) {
       await this.stopMappedRow(this.rowFillToken);
       return;
@@ -774,6 +781,7 @@ class PasteTyper {
   }
 
   async resetTyping() {
+    if (this.creatorRun) throw new Error('A Creator take is in progress. Stop it before clearing.');
     if (this.rowFillToken) throw new Error('A row is being filled. Stop it or wait before clearing.');
     if (this.clearingSession != null) throw new Error('Clear is already in progress.');
     this.requireRecoveryTarget();
