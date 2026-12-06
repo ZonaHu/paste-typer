@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.3.0 — 2026-12-05
+
 Rich text, code and terminal editors, fields inside web components, and split phone/date boxes accept typed text.
 
 ### 💡 Enhancements
@@ -24,6 +26,8 @@ Rich text, code and terminal editors, fields inside web components, and split ph
 - **Floating controls** — Keep source editing away from host-page keyboard handlers, restore the page caret on Resume, and re-enable Start after Stop.
 
 Validated with 95 Chrome checks against pinned editor releases and 124 Node checks, plus the browser regression matrix. Logged-in Notion and Google Docs were tested with saved/reloaded content, Unicode, selection replacement, native Undo/Redo and session controls; see [the acceptance record](docs/hosted-editor-validation.md). Other hosted sites still need their own acceptance pass. In Quill, a newline is still typed as a line-break character rather than the Enter key.
+
+**Full Changelog**: https://github.com/ZonaHu/paste-typer/compare/v1.2.4...v1.3.0
 
 ## v1.2.4 — 2026-12-03
 

@@ -1,9 +1,10 @@
 # Hosted editor validation — PR #46
 
 Tested on 2026-12-05 in logged-in Chrome on macOS, using new private QA pages
-and the unpacked PR build. Existing personal documents were not edited. No
-permissions, settings schema, runtime dependencies or release version changed.
-The QA package differs from production only in its display name/version label.
+and the unpacked PR build. Existing personal documents were not edited. The
+hosted fixes changed no permissions, settings schema or runtime dependencies.
+The QA package differs from production only in its display name/version label;
+the release version is set separately during packaging.
 
 ## Reproductions and fixes
 

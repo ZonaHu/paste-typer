@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Paste Typer
 
-> Last updated: 2026-11-23. Draft for the next submission; verify dashboard-only fields before publishing.
+> Last updated: 2026-12-05. Draft for the next submission; verify dashboard-only fields before publishing.
 
 ## Store listing
 
@@ -70,6 +70,23 @@ The support link adds no extension permissions.
 | --- | --- | --- | --- |
 | 1.2.3 | 2026-11-23 | Optional support link in popup; Stripe disclosure | Draft |
 | 1.2.4 | 2026-12-03 | Formatted fields accept typing again; no typing into an unselected field | Draft |
+| 1.3.0 | 2026-12-05 | Rich/code/terminal editors; Notion text blocks; Docs Unicode; floating input and control fixes | Package prepared for the existing listing |
+
+## 1.3.0 update notes
+
+Improved typing in rich text, code and terminal editors, web components and split
+fields. Fixed Notion text-block targeting and line breaks, Google Docs emoji and
+combining-character loss, and floating-panel source editing, Resume and Stop.
+No new extension permissions are requested; saved source text and preferences
+retain their existing format.
+
+Upload the complete `paste-typer-v1.3.0.zip` to the existing Paste Typer item
+(`ofklpccfpgecjdccbnlmjbndkefgjaid`) using **Package → Upload new package**.
+Existing users should update that item; creating a new listing or reinstalling is
+not part of this update. Google Docs still asks users to check delivered text.
+Notion stops explicitly at ambiguous trailing zero-width source characters and
+may stop when its own Markdown shortcuts change source text. See
+[the hosted-editor validation record](docs/hosted-editor-validation.md).
 
 ## Review notes
 
