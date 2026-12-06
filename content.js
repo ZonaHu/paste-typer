@@ -172,12 +172,9 @@ class PasteTyper {
   }
 
   requireRecoveryTarget() {
-    const focused = document.activeElement;
-    if (!focused || this.floatingContainer?.isConnected) return;
-    // Chrome may leave focus on the orphaned panel or return it to the body.
-    // Neither identifies the destination of a private draft.
-    if ((focused === document.body || focused.id === 'paste-typer-floating-ui') &&
-        !targetTracker.getTarget() && this.hasPreviousFloatingPanel()) {
+    // A fresh controller cannot infer where the previous panel meant to type.
+    if (document.body && !this.floatingContainer?.isConnected &&
+        this.hasPreviousFloatingPanel() && !targetTracker.getTarget()) {
       throw new Error('Choose the destination field with Navigate and Select, or click the field and reopen Paste Typer.');
     }
   }

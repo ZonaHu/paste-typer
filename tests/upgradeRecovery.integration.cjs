@@ -174,6 +174,15 @@ function installCurrentCopy() {
     assert.match(unselected.error, /select|choose/i);
     const unselectedClear = await route({ action: 'resetTyping' }, panelTabId);
     assert.equal(unselectedClear.success, false);
+    await panelPage.evaluate(() => {
+      const button = document.createElement('button');
+      button.textContent = 'Page action';
+      document.body.appendChild(button);
+      button.focus();
+    });
+    assert.equal((await route({ action: 'startTyping', text: 'X', speed: 10, typoChance: 0 }, panelTabId)).success,
+      false, 'focusing a page button does not select a field for recovery');
+    assert.equal((await route({ action: 'resetTyping' }, panelTabId)).success, false);
     assert.equal(await panelPage.locator('#input').inputValue(), 'Unsaved page work');
     assert.equal(await panelPage.locator('#other').inputValue(), 'UNTOUCHED');
     const popup = await context.newPage();
