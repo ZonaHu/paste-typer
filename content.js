@@ -151,8 +151,7 @@ class PasteTyper {
           total: this.availableInputs.length
         });
       } else if (request.action === 'toggleFloatingUI') {
-        this.toggleFloatingUI();
-        sendResponse({success: true});
+        sendResponse(this.toggleFloatingUI());
       }
       return true;
     });
@@ -175,9 +174,23 @@ class PasteTyper {
         floatingContainer.style.display = 'none';
         this.floatingUIController?.stopProgressTracking();
       }
-      return;
+      return { success: true };
     }
-    
+
+    // Chrome can keep the old panel's DOM when an update invalidates its
+    // controller. Leave a visible draft in place and keep the popup open.
+    for (const host of document.querySelectorAll('div#paste-typer-floating-ui')) {
+      const root = host.shadowRoot;
+      if (!root || !host.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const fullPanel = root.querySelector('.pt-root .floating-header button#closeBtn') &&
+        root.querySelector('.pt-root textarea#textInput');
+      const fallback = root.querySelector('.floating-header')?.textContent === 'Paste Typer' &&
+        root.querySelector('.floating-container > p + button.btn-primary')?.textContent === 'Close';
+      if (fullPanel || fallback) {
+        return { success: false, error: 'An older floating panel is still open. To type its draft, copy it into the popup and press Start. To reopen Floating UI, save your draft and any page edits, then refresh this page.' };
+      }
+    }
+
     // Create Floating UI container with Shadow DOM (for style isolation and drag support)
     floatingContainer = document.createElement('div');
     this.floatingContainer = floatingContainer;
@@ -209,6 +222,7 @@ class PasteTyper {
     
     // Load saved position
     this.loadFloatingUIPosition(floatingContainer);
+    return { success: true };
   }
 
   async _loadFloatingUIContent(shadowRoot, container) {
