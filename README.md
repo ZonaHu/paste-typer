@@ -121,8 +121,8 @@ enters through keyboard/text-input events, not clipboard paste or direct model
 edits. Newer Monaco configurations using EditContext rather than a textarea
 are not supported yet. Chrome 106 or newer is required.
 
-**Navigate** — starts at the field you last selected, or the first writable
-field when none is selected. It skips hidden, disabled, read-only and inert
+**Navigate** — starts at the field you last selected, or prefers an input in the page’s main form
+when you have not selected a field. Previous and Next follow page order. It skips hidden, disabled, read-only and inert
 controls, and lists each rich-text editing area once. If the page changes while
 you navigate, unavailable fields are skipped and Select verifies the field again.
 Chrome's protected pages, including the Chrome Web Store, cannot be used.
