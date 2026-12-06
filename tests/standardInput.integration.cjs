@@ -85,7 +85,9 @@ const server = http.createServer((req, res) => {
     });
     const cdp = await context.browser().newBrowserCDPSession();
     const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+    const extensionWorker = worker => worker.url() === `chrome-extension://${id}/background.js`;
+    const worker = context.serviceWorkers().find(extensionWorker) ||
+      await context.waitForEvent('serviceworker', { predicate: extensionWorker });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const tabId = await worker.evaluate(async () => (await chrome.tabs.query({})).find(t => t.url?.startsWith('http://127.0.0.1:')).id);
@@ -201,7 +203,8 @@ const server = http.createServer((req, res) => {
     await panel.locator('#textInput').fill('XYZ');
     await panel.locator('#typoChanceSlider').fill('0');
     await panel.locator('#startTyping').click();
-    await panel.locator('#status').filter({ hasText: 'Typing started!' }).waitFor();
+    await page.waitForFunction(() => document.getElementById('textarea').value === 'abcXYZghi');
+    await panel.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();
     await waitDone(); await verify('textarea', 'abcXYZghi');
     console.log('PASS floating UI retains selected range');
     await page.evaluate(() => {
@@ -236,7 +239,8 @@ const server = http.createServer((req, res) => {
     await popup.locator('#textInput').fill('XYZ');
     await popup.locator('#typoChanceSlider').fill('0');
     await popup.locator('#startTyping').click();
-    await popup.locator('#status').filter({ hasText: 'Typing started!' }).waitFor();
+    await page.waitForFunction(() => document.getElementById('input').value === 'abcXYZghi');
+    await popup.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();
     await waitDone(); await verify('input', 'abcXYZghi');
     await popup.evaluate(() => {
       window.mockSession = 999;

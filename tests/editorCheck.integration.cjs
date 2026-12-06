@@ -57,7 +57,9 @@ const server = http.createServer((req, res) => {
     const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
     const page = context.pages()[0];
     await page.goto(origin + '/?private-fixture-parameter');
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+    const isExtensionWorker = worker => worker.url() === `chrome-extension://${id}/background.js`;
+    const worker = context.serviceWorkers().find(isExtensionWorker) ||
+      await context.waitForEvent('serviceworker', { predicate: isExtensionWorker });
     const tabId = await worker.evaluate(async url => (await chrome.tabs.query({})).find(tab => tab.url === url).id, page.url());
     // A separate popup window leaves the fixture selected in its own window.
     const opening = context.waitForEvent('page');
@@ -67,15 +69,20 @@ const server = http.createServer((req, res) => {
     await popup.evaluate(id => { chrome.tabs.query = async () => [{ id }]; }, tabId);
     const button = popup.getByRole('button', { name: 'Check editor', exact: true });
     const report = popup.locator('#checkReport');
-    async function check(target, tab = page, containingFrame) {
+    async function check(target, tab = page) {
       await tab.bringToFront();
       // A recently navigated frame may remember its textarea while Chrome
       // still focuses the sibling. Establish the browser focus chain first.
+      const element = await target.elementHandle();
+      const frame = await element.ownerFrame();
+      await element.dispose();
+      const containingFrame = frame.parentFrame() && await frame.frameElement();
       if (containingFrame) await containingFrame.focus();
       await target.click();
       if (containingFrame) {
         assert.equal(await containingFrame.evaluate(el => el.getRootNode().activeElement === el), true);
         assert.equal(await target.evaluate(el => el.ownerDocument.activeElement === el), true);
+        await containingFrame.dispose();
       }
       await button.click();
       await popup.locator('#checkEditor:enabled').waitFor();
@@ -123,7 +130,7 @@ const server = http.createServer((req, res) => {
     const navigated = page.waitForEvent('framenavigated', { predicate: frame => frame.url() === foreignUrl });
     await page.locator('iframe').evaluate((frame, url) => { frame.src = url; }, foreignUrl);
     await navigated;
-    await check(embedded, page, page.locator('iframe:first-of-type'));
+    await check(embedded);
     assert.equal(await report.locator('[data-status="pass"]').count(), 1, await report.innerText());
     await embedded.fill('');
     await page.evaluate(() => addEventListener('message', event => {
@@ -230,7 +237,7 @@ const server = http.createServer((req, res) => {
     await deniedHost.goto(origin + '/feedback-denied');
     await selectTab(deniedHost);
     const deniedComment = deniedHost.frameLocator('[title=Comment]').locator('textarea');
-    await check(deniedComment, deniedHost, deniedHost.locator('[title=Comment]'));
+    await check(deniedComment, deniedHost);
     assert.match(await report.innerText(), /access|unavailable/i);
     assert.equal(await report.locator('.pt-check-download').count(), 0);
     assert.equal(await deniedComment.inputValue(), '');
