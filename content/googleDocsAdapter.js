@@ -21,6 +21,8 @@ if (typeof globalThis.PT_DEBUG === "undefined") {
  * window/document constructors. The legacy `textInput` event is the one Docs
  * consumes to insert the character; the surrounding key events keep its input
  * model in sync. `beforeinput`/`execCommand` into the main editor do NOT work.
+ * Multi-code-unit graphemes use one in-memory plain-text paste event instead;
+ * legacy key events cannot carry their full text reliably.
  */
 
 class GoogleDocsAdapter extends InputAdapter {
@@ -115,6 +117,23 @@ class GoogleDocsAdapter extends InputAdapter {
     if (char === '\t') {
       this._dispatchKey(ctx, 'Tab', { code: 'Tab', keyCode: 9, withTextInput: false });
       return { success: true };
+    }
+
+    // Docs' legacy keypress route handles one UTF-16 code unit, not a full
+    // grapheme. Commit the complete grapheme through Docs' plain-text paste
+    // handler, without reading or changing the system clipboard.
+    if (char.length > 1) {
+      try {
+        const data = new ctx.win.DataTransfer();
+        data.setData('text/plain', char);
+        const event = new ctx.win.ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+        ctx.target.dispatchEvent(event);
+        // Docs queues paste processing without necessarily canceling the
+        // event. Let that task run before the next character reaches its model.
+        await this._sleep(0);
+        return { success: true };
+      } catch { /* Report rejection without sending a second, partial edit. */ }
+      return { success: false, error: 'Google Docs could not insert this Unicode character. Typing stopped; check the document before continuing.' };
     }
 
     const info = this._getKeyInfo(char);

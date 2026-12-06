@@ -19,8 +19,11 @@ Rich text, code and terminal editors, fields inside web components, and split ph
 - **Code-editor focus** — Ace and CodeMirror 5 stop when their input loses focus, while explicit Clear and fields in open web components retain their behavior.
 - **Verified rich text** — Detect missing spaces, line breaks, punctuation and emoji. Preserve text outside the edit; recognize smart typography only at the caret. Account for editor-owned line holders without ignoring real newlines.
 - **Plain editable boxes** — Type each newline as a line break, as Chrome does, instead of a character that shows as a space.
+- **Notion** — Resolve the selected text block inside the page's editing root, navigate between blocks, and preserve literal/blank lines inside formatted text. Clear stays unavailable. Ambiguous explicit zero-width source characters stop with a specific explanation.
+- **Google Docs Unicode** — Send complete emoji, combining accents and variation sequences through the document's plain-text paste handler, without reading or changing the system clipboard.
+- **Floating controls** — Keep source editing away from host-page keyboard handlers, restore the page caret on Resume, and re-enable Start after Stop.
 
-Validated with 95 Chrome checks against pinned editor releases and 122 Node checks, including 41 Chrome and 3 Node regressions added during review. Logged-in sites still need a manual pass. In Quill, a newline is still typed as a line-break character rather than the Enter key.
+Validated with 95 Chrome checks against pinned editor releases and 124 Node checks, plus the browser regression matrix. Logged-in Notion and Google Docs were tested with saved/reloaded content, Unicode, selection replacement, native Undo/Redo and session controls; see [the acceptance record](docs/hosted-editor-validation.md). Other hosted sites still need their own acceptance pass. In Quill, a newline is still typed as a line-break character rather than the Enter key.
 
 ## v1.2.4 — 2026-12-03
 

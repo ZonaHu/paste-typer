@@ -49,6 +49,19 @@ test('Pause holds correction before backspace and Resume continues it', async ()
   assert.deepEqual(state.events, ['s', 'backspace', 'a']);
 });
 
+test('Resume restores the page field remembered before floating controls took focus', () => {
+  const state = setup(), field = {}, button = {};
+  let restored;
+  state.context.targetTracker = { activeElement: () => button,
+    isOwnUI: element => element === button, getTarget: () => field,
+    restore: element => { restored = element; } };
+  state.typer.pauseTyping();
+  state.typer.resumeTyping();
+  assert.equal(restored, field);
+  assert.equal(state.progress().state, 'running');
+  assert.equal(state.progress().isPaused, false);
+});
+
 test('Stop then restart invalidates the old normal-delay continuation', async () => {
   const state = setup(); const old = state.typer.continueTyping(1);
   await state.drain(); state.typer.stopTyping();

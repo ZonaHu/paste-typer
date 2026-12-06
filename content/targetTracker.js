@@ -50,6 +50,16 @@ class TargetTracker {
   _focusedWithin(node) {
     const shadow = host => host.shadowRoot || globalThis.chrome?.dom?.openOrClosedShadowRoot?.(host);
     for (let root; node && (root = shadow(node))?.activeElement;) node = root.activeElement;
+    // Notion focuses a page-sized editing root, while its selection lives in
+    // a nested leaf. Only that leaf is the field: the root also contains page
+    // controls, the title and unrelated blocks, which can change during input.
+    if (node?.matches?.('[data-content-editable-root="true"]')) {
+      const range = this.selectionRange(node);
+      const leafAt = point => (point?.nodeType === 1 ? point : point?.parentElement)
+        ?.closest('[data-content-editable-leaf="true"]');
+      const leaf = leafAt(range?.startContainer);
+      if (leaf && node.contains(leaf) && leaf === leafAt(range.endContainer) && leaf.isContentEditable) return leaf;
+    }
     return node;
   }
 
@@ -88,6 +98,7 @@ class TargetTracker {
   }
 
   capture(element, selectionOnly = false) {
+    element = this._focusedWithin(element);
     if (this.isOwnUI(element)) return;
     // Popup typing still updates the selected editor's native caret while its
     // document is blurred. Preserve it without changing which frame was chosen.

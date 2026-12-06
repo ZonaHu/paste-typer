@@ -143,6 +143,7 @@ CodeMirror library is bundled with the extension.
 | CodeMirror 6 (verified 6.36.2 and 6.41.0, including permitted iframes) | ✅ |
 | Quill 2, Lexical, CKEditor 5, Slate, Draft.js | ✅ |
 | tiptap / ProseMirror | ✅ Each newline is Shift+Enter, a line break in the same paragraph |
+| Notion text blocks | ✅ Types into the selected block; newlines stay inside that block. Clear unavailable |
 | Ace, CodeMirror 5 | ✅ |
 | xterm.js terminal | Keystrokes sent, without simulated typos; check the terminal. Each line runs as a command. Clear unavailable |
 | Fields in open or closed shadow DOM (web components) | ✅ Native text fields and ordinary rich text. Ace and CodeMirror 5 support open roots; Monaco and CodeMirror 6 require document roots |
@@ -155,6 +156,17 @@ and failure position. Later page changes cannot be verified by this check.
 Google Docs, Slides and terminals do not expose accepted text safely, so their
 completion message asks you to check the result. No automatic retry rewrites
 your field.
+
+Notion uses a zero-width character (U+200B) to hold a trailing empty line open.
+An explicit source U+200B at that tail cannot be distinguished safely from the
+placeholder, so typing stops with an explanation before inserting it. Notion's
+own Markdown shortcuts can also change source text and trigger the exact-text
+guard. Enter those edits directly in Notion.
+
+Google Docs sends multi-code-unit graphemes, such as emoji and combining accents,
+through one plain-text paste event per grapheme. This uses only the supplied text;
+it does not read or change the system clipboard. Delivery still requires checking
+the document. See the [logged-in acceptance results](docs/hosted-editor-validation.md).
 
 ## How it works
 

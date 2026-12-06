@@ -93,12 +93,53 @@ const server = http.createServer((req, res) => {
     await panel.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();
     await popup.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();
     assert.equal(await page.locator('#textarea').inputValue(), stopped + 'XYZ!');
+    // Unlike a popup, a floating Resume button owns focus inside the editor
+    // document. Resume must restore the remembered target and caret first.
+    await panel.locator('#textInput').fill('resume through floating controls');
+    await panel.locator('#speedSlider').fill('100');
+    await panel.locator('#startTyping').click();
+    await page.waitForFunction(before => document.getElementById('textarea').value !== before, stopped + 'XYZ!');
+    await panel.locator('#pauseTyping').click();
+    await panel.locator('#pauseTyping').filter({ hasText: 'Resume' }).waitFor();
+    const beforeResume = await page.locator('#textarea').inputValue();
+    await panel.locator('#pauseTyping').click();
+    await page.waitForFunction(before => document.getElementById('textarea').value !== before, beforeResume);
+    assert.equal((await route({ action: 'getTypingProgress' })).error, null);
+    await panel.locator('#stopTyping').click();
+    await panel.locator('#status').filter({ hasText: 'Stopped' }).waitFor();
+    assert.equal(await panel.locator('#startTyping').isEnabled(), true);
+    assert.equal(await panel.locator('#pauseTyping').isDisabled(), true);
+    assert.equal(await panel.locator('#stopTyping').isDisabled(), true);
+    await popup.locator('#textInput').fill('popup restart after floating Stop');
+    await popup.locator('#speedSlider').fill('100');
+    await popup.locator('#startTyping').click();
+    await panel.locator('#stopTyping').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => !document.getElementById('paste-typer-floating-ui')
+      .shadowRoot.getElementById('stopTyping').disabled);
+    await popup.locator('#stopTyping').click();
+    await panel.locator('#status').filter({ hasText: 'Stopped' }).waitFor();
+    console.log('PASS floating Resume restores editor focus; Stop restores enabled Start without reopening');
     // Stop and Clear must keep the open popup observing sessions from the panel.
     for (const action of ['stopTyping', 'resetTyping']) {
       await route({ action: 'startTyping', text: 'long enough to stop', typoChance: 0 });
       await popup.locator('#stopTyping').waitFor({ state: 'visible' });
       await popup.locator('#' + action).click();
-      await popup.locator('#status').filter({ hasText: action === 'stopTyping' ? 'Typing stopped' : 'cleared' }).waitFor();
+      try {
+        if (action === 'stopTyping') {
+          await popup.locator('#status').filter({ hasText: 'Typing stopped' }).waitFor();
+        } else {
+          // Clear ends in the shared stopped state. A progress poll can replace
+          // its brief acknowledgement; verify the actual deletion and controls.
+          await page.waitForFunction(() => document.getElementById('textarea').value === '');
+          assert.equal((await route({ action: 'getTypingProgress' })).state, 'stopped');
+          assert.equal(await popup.locator('#startTyping').isEnabled(), true);
+        }
+      } catch (error) {
+        console.error('CONTROL FAILURE', action, await route({ action: 'getTypingProgress' }),
+          { popup: await popup.locator('#status').textContent(), panel: await panel.locator('#status').textContent(),
+            field: await page.locator('#textarea').inputValue() });
+        throw error;
+      }
       await panel.locator('#textInput').fill('R');
       await panel.locator('#startTyping').click();
       await popup.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();

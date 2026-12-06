@@ -131,6 +131,13 @@ class StandardInputAdapter extends InputAdapter {
       return nativeField && !deleting && !this._isSplitBox(element) && element.maxLength >= 0 &&
         element.value.length >= element.maxLength ? full() : mismatch();
     }
+    // Notion renders a trailing newline as LF+ZWSP. An explicit source ZWSP
+    // there is indistinguishable from its existing holder; never count that
+    // unchanged placeholder as a delivered character.
+    if (char === '\u200b' && element.closest('[data-content-editable-root="true"]') &&
+        element.textContent.endsWith('\n\u200b')) {
+      return { success: false, error: 'Notion uses this zero-width character as a line placeholder. Typing stopped before inserting it; enter it directly in Notion.' };
+    }
     // Read a rich field once per DOM change. Re-reading a long document for
     // every check would slow typing down.
     const reader = nativeField ? null : this._richReader(element), rich = reader?.read;
@@ -210,7 +217,8 @@ class StandardInputAdapter extends InputAdapter {
     // ProseMirror (tiptap, Confluence) takes a new line only from a key.
     // Many chat boxes built on it send on plain Enter, so a newline is always
     // Shift+Enter: a line break inside the same paragraph or list item.
-    const lineBreak = char === '\n' && !nativeField && !!element.closest('.ProseMirror');
+    const lineBreak = char === '\n' && !nativeField &&
+      !!element.closest('.ProseMirror, [data-content-editable-root="true"]');
     const keyInfo = deleting ? { code: 'Backspace', keyCode: 8, charCode: 8 } : this._getKeyInfo(char);
     const keyboard = type => new KeyboardEvent(type, {
       key: deleting ? 'Backspace' : lineBreak ? 'Enter' : char, code: keyInfo.code,
@@ -258,7 +266,9 @@ class StandardInputAdapter extends InputAdapter {
       let state = inspect();
       // Editors such as Slate cancel the event, update their model and render
       // the text a moment later. Give them that moment before judging.
-      for (let waited = 0; !allowed && state === 'unchanged' && waited < 100; waited += 10) {
+      const deferredLineBreak = lineBreak && event.type === 'keydown' &&
+        !!element.closest('[data-content-editable-root="true"]');
+      for (let waited = 0; (!allowed || deferredLineBreak) && state === 'unchanged' && waited < 100; waited += 10) {
         await this._sleep(10);
         state = inspect();
       }
@@ -275,10 +285,8 @@ class StandardInputAdapter extends InputAdapter {
       keydownSent = true;
       // Without a Shift+Enter binding there is no line break to type. Stop
       // with a clear reason; never fall back to plain Enter.
-      noLineBreak = lineBreak;
       let handled = await dispatch(keyboard('keydown'));
-      if (lineBreak && !handled) throw new Error('No line break key');
-      noLineBreak = false;
+      if (lineBreak && !handled) { noLineBreak = true; throw new Error('No line break key'); }
       if (!handled && !deleting) handled = await dispatch(keyboard('keypress'));
       // Chrome sends textInput next. React's onBeforeInput, which Draft.js
       // uses to insert text, listens only to this event.
@@ -349,6 +357,8 @@ class StandardInputAdapter extends InputAdapter {
       }
     } catch {
       // No retry: an intercepted or partly accepted edit may already be visible.
+      noLineBreak = lineBreak && available() && readValue() === previousValue &&
+        sameRange(this._editSelection(element, nativeField, rich));
     } finally {
       if (keydownSent) { element.dispatchEvent(keyboard('keyup')); await Promise.resolve(); }
       observer?.disconnect();
@@ -430,6 +440,8 @@ class StandardInputAdapter extends InputAdapter {
   _richText(element) {
     let text = '', pending = false, used = false;
     const slate = !!element.closest('[data-slate-editor="true"]');
+    const notionLeaf = element.matches('[data-content-editable-leaf="true"]') &&
+      !!element.closest('[data-content-editable-root="true"]');
     // Text offset of each text node, and of each child boundary of an element.
     const runs = [], texts = new Map(), boundaries = new Map();
     const here = () => text.length + (pending ? 1 : 0);
@@ -448,8 +460,15 @@ class StandardInputAdapter extends InputAdapter {
         if (node.nodeType === Node.TEXT_NODE) {
           // Slate adds one extra LF to a trailing text newline so the empty
           // line stays visible. That holder is not part of its document text.
-          const data = slate && node.parentElement?.matches('[data-slate-string]') &&
+          let data = slate && node.parentElement?.matches('[data-slate-string]') &&
             node === node.parentNode.lastChild && node.data.endsWith('\n\n') ? node.data.slice(0, -1) : node.data;
+          // Notion keeps a zero-width holder after a trailing literal newline
+          // in the same text node. It is a caret placeholder, not source text.
+          if (notionLeaf && data.endsWith('\n\u200b')) {
+            let tail = node;
+            while (tail !== element && !tail.nextSibling) tail = tail.parentNode;
+            if (tail === element) data = data.slice(0, -1);
+          }
           // Zero-width characters that editors (Slate) keep in empty lines
           // are not text a person sees.
           const visible = !/^[​﻿]*$/.test(data);

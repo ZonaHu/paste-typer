@@ -706,7 +706,18 @@ class PasteTyper {
   }
 
   resumeTyping() {
-    if (this.isTyping) { this.isPaused = false; this.sessionState = 'running'; }
+    if (this.isTyping) {
+      // Floating controls share this document and take native focus. Restore
+      // the last page field/caret without reinitializing a split-field adapter.
+      // A manually selected different field stays selected; the active adapter
+      // will reject that change instead of redirecting text into it.
+      if (typeof targetTracker !== 'undefined' && targetTracker.isOwnUI(targetTracker.activeElement())) {
+        const target = targetTracker.getTarget();
+        if (target) targetTracker.restore(target);
+      }
+      this.isPaused = false;
+      this.sessionState = 'running';
+    }
   }
 
   async resetTyping() {
@@ -801,9 +812,10 @@ class PasteTyper {
     // that block; Notion can include the page title in its selection.
     const hostname = (globalThis.location?.hostname || '').toLowerCase();
     const notionPage = hostname === 'notion.so' || hostname.endsWith('.notion.so') ||
+      hostname === 'notion.com' || hostname.endsWith('.notion.com') ||
       hostname === 'notion.site' || hostname.endsWith('.notion.site');
     if (elementToClear && (notionPage || (elementToClear.isContentEditable &&
-        (elementToClear.closest('.notion-page-content, [data-block-id]') ||
+        (elementToClear.closest('.notion-page-content, [data-block-id], [data-content-editable-root="true"]') ||
           elementToClear.querySelector('[contenteditable], [data-block-id]'))))) {
       throw new Error('Clear is unavailable in this block-based editor because it could delete other blocks or the page title. Select and delete the intended text using the editor.');
     }
@@ -1507,9 +1519,11 @@ class PasteTyper {
 
   _isNavigationTarget(element) {
     if (!targetTracker.isEditable(element) || element.matches(':disabled') || element.closest('[inert]')) return false;
+    if (element.matches('[data-content-editable-root="true"]')) return false;
     // Nested editable blocks share their parent's editing host; re-enabled
     // editors inside a contenteditable=false island are separate targets.
-    if (!['INPUT', 'TEXTAREA'].includes(element.tagName) && element.parentElement?.isContentEditable) return false;
+    if (!['INPUT', 'TEXTAREA'].includes(element.tagName) && element.parentElement?.isContentEditable &&
+        !element.matches('[data-content-editable-leaf="true"]')) return false;
     const rect = element.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
     const style = getComputedStyle(element);
@@ -1665,8 +1679,17 @@ class PasteTyper {
       return false;
     }
     selectedInput.focus();
+    // Nested Notion leaves share native focus with the editing root. Put the
+    // caret in the chosen leaf only when that root actually received focus;
+    // a page handler redirecting focus elsewhere must still fail below.
+    const editingRoot = selectedInput.closest('[data-content-editable-root="true"]');
+    if (selectedInput.matches('[data-content-editable-leaf="true"]') && document.activeElement === editingRoot &&
+        targetTracker.activeElement() !== selectedInput) {
+      const range = document.createRange(); range.selectNodeContents(selectedInput); range.collapse(false);
+      targetTracker.select(range);
+    }
     // A page may remove, disable or redirect focus during its focus handler.
-    if (!this._isNavigationTarget(selectedInput) || document.activeElement !== selectedInput) {
+    if (!this._isNavigationTarget(selectedInput) || targetTracker.activeElement() !== selectedInput) {
       this._refreshNavigationTargets();
       this.highlightSelectedInput();
       return false;

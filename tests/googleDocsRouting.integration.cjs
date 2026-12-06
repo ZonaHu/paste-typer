@@ -27,8 +27,14 @@ const fixture = `<!doctype html><html><body>
     const sink = iframe.contentDocument.createElement('div');
     sink.id = 'sink'; sink.contentEditable = 'true'; sink.textContent = 'Click here';
     iframe.contentDocument.body.append(sink);
+    // The live Docs key route accepts BMP keys but drops multi-code-unit
+    // graphemes. Its paste handler commits the complete text payload.
     sink.addEventListener('textInput', event => {
-      document.getElementById('delivered').textContent += event.data;
+      if (event.data.length === 1) document.getElementById('delivered').textContent += event.data;
+    });
+    sink.addEventListener('paste', event => {
+      const text = event.clipboardData.getData('text/plain');
+      setTimeout(() => { document.getElementById('delivered').textContent += text; }, 0);
     });
   </script>
 </body></html>`;
@@ -59,18 +65,19 @@ const fixture = `<!doctype html><html><body>
     await worker.evaluate(tabId => frameRouter.prepare(tabId), tabId);
     await page.frameLocator('iframe.docs-texteventtarget-iframe').locator('#sink').click();
     const prepared = await worker.evaluate(tabId => frameRouter.prepare(tabId), tabId);
-    const started = await route({ action: 'startTyping', text: 'A中B', speed: 1,
+    const text = 'A中😀e\u0301👨‍👩‍👧‍👦㊗️B';
+    const started = await route({ action: 'startTyping', text, speed: 1,
       typoChance: 0, targetElement: true });
     assert.equal(started.success, true, started.error);
-    await page.waitForFunction(() => document.getElementById('delivered').textContent === 'A中B',
-      null, { timeout: 3000 });
+    await page.waitForFunction(text => document.getElementById('delivered').textContent === text,
+      text, { timeout: 5000 });
     assert.ok(frames.some(frame => frame.googleDocsInputSink),
       'Chrome must identify the Docs keyboard-event iframe from its frame element');
     assert.deepEqual(prepared.available.map(frame => frame.frameId), [0],
       'the input sink must not compete as an ordinary editable frame');
     const progress = await route({ action: 'getTypingProgress' });
     assert.equal(progress.error, null);
-    assert.equal(progress.position, 3);
+    assert.equal(progress.position, 7);
     assert.equal(progress.deliveryVerified, false);
     console.log('PASS Docs-shaped canvas editor receives input from top-frame adapter, not the hidden iframe');
   } finally {

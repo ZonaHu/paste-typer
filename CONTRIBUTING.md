@@ -94,8 +94,17 @@ PT_TEST_DEPS=/path/to/test-deps node tests/unicode.integration.cjs
 The browser check also exercises Unicode input in a cross-origin Monaco editor.
 Repeat it with Monaco 0.45 and 0.57 using the test-only setup below; point
 `PT_MONACO_DEPS` at a separate dependency directory to switch Monaco versions.
-Google Docs/Slides event construction has Node coverage only; this check does
-not verify delivery into those canvas editors.
+Google Docs routing has a separate disposable fixture, including asynchronous,
+non-canceled paste handling for complete emoji and combining graphemes:
+
+```bash
+PT_TEST_DEPS=/path/to/test-deps node tests/googleDocsRouting.integration.cjs
+```
+
+The fixture does not establish delivery into a hosted canvas editor. Verify the
+saved/exported document, never the hidden input sink. The
+[hosted-editor validation record](docs/hosted-editor-validation.md) covers the
+logged-in Notion and Google Docs checks and their remaining limitations.
 Accepted-text verification has its own disposable Chrome fixture, including
 ordinary/rich-text rejection and transformation, page-handled keys, Monaco CRLF,
 and unverified canvas delivery:
@@ -158,6 +167,14 @@ spaces, newlines, punctuation, emoji and text outside the edit; recognized
 Markdown and smart-typography rules are limited to the current edit. Slate's
 trailing-line holders and deferred redraws must still preserve exact model text.
 Code-editor focus checks must retain floating Clear and open-shadow-root input.
+The standard-input suite also covers Notion's page-root focus with nested leaves,
+block navigation, deferred Shift+Enter, formatted trailing-line holders, and an
+explicit stop before ambiguous source U+200B. Floating source editing must stay
+inside the panel when the host page handles keyboard/input events globally.
+Exercise select-all, replacement typing, newline and Backspace, checking that
+the editor body remains unchanged. Session controls must restore the remembered
+page caret on Resume without resetting a split-field adapter, and Stop must make
+Start available without reopening the panel.
 
 For Monaco changes, also test a textarea-based Monaco editor in a cross-origin
 iframe: grant only the editor site's optional access, select a caret or range,

@@ -73,6 +73,25 @@ test('combining graphemes do not invent physical letter or digit key codes in ad
   }
 });
 
+test('Docs reports an unavailable grapheme path without retrying partial key events', async () => {
+  const context = vm.createContext({});
+  for (const file of ['inputAdapter.js', 'googleDocsAdapter.js']) {
+    vm.runInContext(fs.readFileSync(path.join(root, 'content', file), 'utf8'), context);
+  }
+  const adapter = vm.runInContext('new GoogleDocsAdapter()', context);
+  let legacyKeys = 0;
+  adapter._resolveTarget = () => ({ win: { DataTransfer: class {
+    constructor() { throw new Error('unavailable'); }
+  } }, target: {} });
+  adapter._dispatchKey = () => { legacyKeys++; };
+  for (const text of ['😀', 'e\u0301', '👨‍👩‍👧‍👦', '㊗️']) {
+    const result = await adapter.typeCharacter({}, text);
+    assert.equal(result.success, false);
+    assert.match(result.error, /could not insert this Unicode character/);
+  }
+  assert.equal(legacyKeys, 0);
+});
+
 function monacoListener() {
   const listeners = [], injected = [];
   const context = vm.createContext({ URL, console, chrome: {
