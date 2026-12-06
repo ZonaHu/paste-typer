@@ -114,6 +114,44 @@ const script = path.join(__dirname, '../content/editorCheck.js');
       ` }
     }).outputFiles[0].text;
     await page.addScriptTag({ content: fixture });
+
+    for (const file of ['targetTracker.js', 'inputAdapter.js', 'standardInputAdapter.js']) {
+      await page.addScriptTag({ path: path.join(__dirname, '../content', file) });
+    }
+    await prepare('<input id="neighbor" value="keep"><div id="mount"></div>');
+    await page.evaluate(() => makeEditor('', 'ProseMirror'));
+    const paragraph = page.locator('#field p');
+    await paragraph.click();
+    await paragraph.click();
+    const started = await page.evaluate(async () => {
+      const adapter = new StandardInputAdapter();
+      const { element } = await adapter.getTarget();
+      await adapter.focus(element);
+      return adapter.typeCharacter(element, 'X');
+    });
+    assert.equal(started.success, true, started.error);
+    assert.equal(await page.evaluate(() => editorValue()), 'X');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await paragraph.click();
+    await paragraph.click();
+    const rechecked = await page.evaluate(() => PTEditorCheck.run(targetTracker.getTarget()));
+    assert.equal(rechecked.actual, multiline);
+    assert.equal(await page.evaluate(() => editorValue()), multiline);
+    assert.equal(await page.locator('#neighbor').inputValue(), 'keep');
+    await page.evaluate(() => closeEditor());
+
+    await prepare('<div contenteditable="true" id="outer">outside<section contenteditable="false">' +
+      '<input id="inside"><div contenteditable="true" tabindex="0" id="nested"><p>nested</p></div>' +
+      '</section></div>');
+    for (const [selector, id] of [['#nested p', 'nested'], ['#inside', 'inside']]) {
+      await page.locator(selector).click();
+      await page.locator(selector).click();
+      assert.equal(await page.evaluate(() => targetTracker.getTarget()?.id), id);
+    }
+    assert.equal(await page.locator('#outer').evaluate(el => el.firstChild.data), 'outside');
+    console.log('PASS repeated paragraph clicks select the focused editing host for Start and Check editor, including nested controls');
+
     for (const [kind, initial, drop, observed] of [
       ['ProseMirror', '', 'none', multiline], ['Tiptap', '', 'none', multiline],
       ['split', '', 'none', multiline],
