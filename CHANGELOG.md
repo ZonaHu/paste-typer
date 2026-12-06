@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v1.4.0 — 2026-12-06
+
+- Import a CSV or TSV with **Fill rows**, map columns to fields once, and fill the next row with one click. Ordinary controls use direct entry. Compatible fields can fall back to character-by-character typing. Review each row before submitting the form. [PR #52](https://github.com/ZonaHu/paste-typer/pull/52)
+- Navigate starts in a form when possible and preserves a field you explicitly selected. [PR #51](https://github.com/ZonaHu/paste-typer/pull/51)
+- A late settings restore no longer inserts the previous draft into a popup or floating text box you have started editing. [PR #50](https://github.com/ZonaHu/paste-typer/pull/50)
+
 ## v1.3.1 — 2026-12-05
 
 - The popup explains how to choose a field before opening Paste Typer or use **Navigate** while keeping a draft in the popup. [PR #47](https://github.com/ZonaHu/paste-typer/pull/47)
