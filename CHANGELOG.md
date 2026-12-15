@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.4.1 — 2026-12-14
+
+Check the destination before typing and choose a preset for the task. Existing speed and typo settings are preserved.
+
+- Show the destination and an example in the popup. Ask for a selection when several fields are available. Clear respects the same guard.
+- Default to Fast (10 ms, 0% simulated typos). Keep saved settings and offer Human (50 ms, 5%) in both panels.
+- Use the saved delay for right-click typing. Explain clipboard and field errors without putting the clipboard contents in a notice.
+- Open an optional Google Form on uninstall. Choose one reason and optionally enter a public domain. Closing the page skips feedback.
 
 ## v1.4.0 — 2026-12-06
 

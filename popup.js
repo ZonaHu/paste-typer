@@ -72,6 +72,9 @@ class PopupController {
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes.pasteTyperSettings;
       if (area !== 'local' || !change) return;
+      if (change.newValue?.speed !== change.oldValue?.speed || change.newValue?.typoChance !== change.oldValue?.typoChance) {
+        this.renderTypingOptions(change.newValue || {});
+      }
       this.sourceRevision = change.newValue?.textRevision || 0;
       const remember = change.newValue?.rememberText !== false;
       if (this.rememberSourceText !== remember) this.textVersion++;
@@ -83,16 +86,12 @@ class PopupController {
         this.textInput.value = '';
       }
     });
-    this.speedSlider.addEventListener('input', () => {
-      const speed = this.speedSlider.value;
-      this.speedValue.textContent = `${speed}ms`;
-      this.saveSettings('speed');
-    });
-
-    if (this.typoChanceSlider) {
-      this.typoChanceSlider.addEventListener('input', () => {
-        this.typoChanceValue.textContent = PTTypoRate.formatPercent(this.typoChanceSlider.value);
-        this.saveSettings('typoChance');
+    this.renderTypingOptions = PTTypingControls(this, document);
+    for (const [slider, field] of [[this.speedSlider, 'speed'], [this.typoChanceSlider, 'typoChance']]) {
+      slider.addEventListener('input', event => {
+        if (!event.isTrusted) return;
+        this.renderTypingOptions({ speed: this.speedSlider.value, typoChance: this.typoChanceSlider.value });
+        this.saveSettings(field);
       });
     }
 
@@ -197,6 +196,10 @@ class PopupController {
     }
 
     try {
+      if (this.isNavigationMode) {
+        this.showStatus('Click Select to confirm the highlighted field before starting.', 'info');
+        return;
+      }
       this.showStatus('Looking for input field...', 'info');
       this.startButton.disabled = true;
       
@@ -219,7 +222,7 @@ class PopupController {
       } else {
         const err = (response && response.error) || '';
         if (err.includes('No editable input field') || err.includes('No editable field found')) {
-          this.showStatus('No input field found. Click on the document first!', 'error');
+          this.showStatus('No field found. Click a text field and reopen Paste Typer, or use Navigate.', 'error');
         } else {
           this.showStatus('Failed to start typing' + (err ? ': ' + err : ''), 'error');
         }
@@ -227,7 +230,7 @@ class PopupController {
       }
     } catch (error) {
       if (error.message.includes('No editable input field') || error.message.includes('No editable field found')) {
-        this.showStatus('No input field found. Click on the document first!', 'error');
+        this.showStatus('No field found. Click a text field and reopen Paste Typer, or use Navigate.', 'error');
       } else {
         this.showStatus('Error: ' + error.message, 'error');
       }
@@ -253,6 +256,10 @@ class PopupController {
   }
 
   async resetTyping() {
+    if (this.isNavigationMode) {
+      this.showStatus('Click Select to confirm the highlighted field before clearing.', 'info');
+      return;
+    }
     try {
       await this.sendMessageToTab({ action: 'resetTyping' });
       this.showStatus('All text in the selected field was cleared', 'info');
@@ -347,13 +354,14 @@ class PopupController {
       if (response && response.success && response.count > 0) {
         this.isNavigationMode = true;
         this.navigationControls.style.display = 'block';
+        this.navigationControls.scrollIntoView({ block: 'nearest' });
         this.findInputsButton.textContent = 'Exit';
         this.findInputsButton.style.backgroundColor = '#ef4444';
         this.findInputsButton.style.color = '#fff';
         this.findInputsButton.style.borderColor = '#ef4444';
         
         this.updateNavigationStatus(response.selectedIndex + 1, response.count);
-        this.showStatus(`Found ${response.count} input field(s)! Use buttons below to navigate.`, 'success');
+        this.showStatus(`Found ${response.count} input field(s)! Choose a field and click Select.`, 'success');
       } else if (response && response.canvasEditor) {
         this.showStatus('Google Docs/Slides: double-click a text box to edit it, then press Start (no need to navigate).', 'info');
       } else if (response && response.count === 0) {
@@ -394,6 +402,7 @@ class PopupController {
       if (response && response.success) {
         this.showStatus('Input field selected!', 'success');
         await this.exitNavigation();
+        await this.checkActiveElement();
       } else {
         this.showStatus('Failed to select input field', 'error');
       }
@@ -438,28 +447,13 @@ class PopupController {
     }
   }
 
-  _renderActiveElementInfo({ tagName, type, id, className, isEditable }) {
-    let desc = (tagName || '').toLowerCase();
-    if (type) desc += `[type="${type}"]`;
-    if (id) desc += `#${id}`;
-    if (className && typeof className === 'string') {
-      const firstClass = className.split(' ').filter(Boolean)[0];
-      if (firstClass) desc += `.${firstClass}`;
-    }
-
-    // Clear and rebuild via DOM API — page-derived values go to textContent only.
-    this.elementInfo.textContent = '';
-    const label = document.createElement('span');
-    label.textContent = isEditable ? 'Active element: ' : 'Active element: ';
-    const code = document.createElement('code');
-    code.textContent = desc;
-    const trailing = document.createElement('span');
-    trailing.textContent = isEditable ? ' (editable)' : ' (not editable)';
-
-    this.elementInfo.appendChild(label);
-    this.elementInfo.appendChild(code);
-    this.elementInfo.appendChild(trailing);
-
+  _renderActiveElementInfo({ selected, label, invalid, canvas, count }) {
+    let message = 'Click a text field on the page, then reopen Paste Typer.';
+    if (invalid) message = 'Field unavailable. Use Navigate to choose another.';
+    else if (canvas) message = 'Google Docs or Slides · Check the cursor in your document.';
+    else if (label) message = (selected ? 'Selected · ' : 'Only field · ') + label;
+    else if (count > 1) message = count + ' fields found. Use Navigate to choose one.';
+    this.elementInfo.textContent = message;
     this.elementInfo.style.display = 'block';
   }
 
@@ -584,7 +578,7 @@ class PopupController {
 
   async saveSettings(field = 'text') {
     const values = { text: this.textInput.value, speed: this.speedSlider.value,
-      typoChance: this.typoChanceSlider ? this.typoChanceSlider.value : '5' };
+      typoChance: this.typoChanceSlider.value };
     const version = this.textVersion;
     try {
       await this.settingsReady;
@@ -596,37 +590,23 @@ class PopupController {
   }
 
   async loadSettings() {
-      const settings = await this.settingsRequest('get');
-      // A privacy change can arrive while the initial response is in flight.
-      const currentSource = (settings.textRevision || 0) >= this.sourceRevision;
-      if (currentSource) {
-        this.sourceRevision = settings.textRevision || 0;
-        this.rememberSourceText = this.rememberText.checked = settings.rememberText;
+    const settings = await this.settingsRequest('get');
+    // A privacy change can arrive while the initial response is in flight.
+    const currentSource = (settings.textRevision || 0) >= this.sourceRevision;
+    if (currentSource) {
+      this.sourceRevision = settings.textRevision || 0;
+      this.rememberSourceText = this.rememberText.checked = settings.rememberText;
+    }
+    this.rememberText.disabled = this.deleteSavedText.disabled = false;
+    if (settings) {
+
+      // An empty selection can already be waiting for a paste before the first input event.
+      if (currentSource && settings.rememberText && settings.text && !this.textEdited &&
+          document.activeElement !== this.textInput) {
+        this.textInput.value = settings.text;
       }
-      this.rememberText.disabled = this.deleteSavedText.disabled = false;
-      if (settings) {
-        
-        // An empty selection can already be waiting for a paste before the first input event.
-        if (currentSource && settings.rememberText && settings.text && !this.textEdited &&
-            document.activeElement !== this.textInput) {
-          this.textInput.value = settings.text;
-        }
-        
-        if (settings.speed) {
-          this.speedSlider.value = settings.speed;
-          this.speedValue.textContent = `${settings.speed}ms`;
-        }
-        
-        if (this.typoChanceSlider) {
-          this.typoChanceSlider.value = PTTypoRate.normalizePercent(settings.typoChance);
-          this.typoChanceValue.textContent = PTTypoRate.formatPercent(settings.typoChance);
-        }
-      } else {
-        if (this.typoChanceSlider) {
-          this.typoChanceSlider.value = PTTypoRate.normalizePercent();
-          this.typoChanceValue.textContent = PTTypoRate.formatPercent();
-        }
-      }
+    }
+    this.renderTypingOptions(settings);
   }
 
   async openFloatingUI() {

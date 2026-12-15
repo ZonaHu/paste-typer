@@ -60,6 +60,9 @@ class FloatingUIController {
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes.pasteTyperSettings;
       if (area !== 'local' || !change) return;
+      if (change.newValue?.speed !== change.oldValue?.speed || change.newValue?.typoChance !== change.oldValue?.typoChance) {
+        this.renderTypingOptions(change.newValue || {});
+      }
       this.sourceRevision = change.newValue?.textRevision || 0;
       const remember = change.newValue?.rememberText !== false;
       if (this.rememberSourceText !== remember) this.textVersion++;
@@ -71,18 +74,14 @@ class FloatingUIController {
         this.textInput.value = '';
       }
     });
-    this.speedSlider.addEventListener('input', event => {
-      if (event.isTrusted !== true) return;
-      const speed = this.speedSlider.value;
-      this.speedValue.textContent = `${speed}ms`;
-      this.saveSettings(event, 'speed');
-    });
-
-    this.typoChanceSlider.addEventListener('input', event => {
-      if (event.isTrusted !== true) return;
-      this.typoChanceValue.textContent = PTTypoRate.formatPercent(this.typoChanceSlider.value);
-      this.saveSettings(event, 'typoChance');
-    });
+    this.renderTypingOptions = PTTypingControls(this, this.root);
+    for (const [slider, field] of [[this.speedSlider, 'speed'], [this.typoChanceSlider, 'typoChance']]) {
+      slider.addEventListener('input', event => {
+        if (!event.isTrusted) return;
+        this.renderTypingOptions({ speed: this.speedSlider.value, typoChance: this.typoChanceSlider.value });
+        this.saveSettings(event, field);
+      });
+    }
 
     this.loadClipboardButton.addEventListener('click', event => {
       this.loadFromClipboard(event);
@@ -308,17 +307,7 @@ class FloatingUIController {
           this.root.activeElement !== this.textInput) {
         this.textInput.value = settings.text;
       }
-
-      if (settings.speed) {
-        this.speedSlider.value = settings.speed;
-        this.speedValue.textContent = `${settings.speed}ms`;
-      }
-
-      this.typoChanceSlider.value = PTTypoRate.normalizePercent(settings.typoChance);
-      this.typoChanceValue.textContent = PTTypoRate.formatPercent(settings.typoChance);
-    } else {
-      this.typoChanceSlider.value = PTTypoRate.normalizePercent();
-      this.typoChanceValue.textContent = PTTypoRate.formatPercent();
     }
+    this.renderTypingOptions(settings);
   }
 }

@@ -75,6 +75,9 @@ const server = http.createServer((req, res) => {
     await popup.locator('#textInput').fill('private popup draft');
     await panel.locator('#textInput').fill('private floating draft');
     await popup.locator('#speedSlider').press('End');
+    // Fresh installs start at zero. Move away first so Home triggers an actual input.
+    await panel.locator('#typoChanceSlider').press('ArrowRight');
+    await waitFor(async () => (await settings()).typoChance === '1');
     await panel.locator('#typoChanceSlider').press('Home');
     await waitFor(async () => (await settings()).speed === '200' && (await settings()).typoChance === '0');
     assert.equal((await settings()).text, undefined);

@@ -170,6 +170,12 @@
     .status.info    { background: var(--info-bg);     color: var(--info-fg);    border-color: var(--info-bd); }
 
     .help-text { font-size: 11px; color: var(--faint); margin-top: 2px; }
+    .presets, .tuning { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .presets { padding: 3px; gap: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+    .presets .btn { padding: 5px; color: var(--muted); background: transparent; }
+    .presets [aria-pressed="true"] { color: var(--accent-strong); background: var(--accent-soft); }
+    .tuning > div { min-width: 0; }
+    .tuning label { display: flex; justify-content: space-between; margin-bottom: 0; }
   </style>
 </head>
 <body>
@@ -199,15 +205,19 @@
       <div class="help-text">Off deletes saved text. New text stays only while this panel is open.</div>
     </div>
 
-    <div class="section">
-      <label for="speedSlider">Speed <span id="speedValue">50ms</span></label>
-      <input type="range" id="speedSlider" min="10" max="200" value="50">
+    <div class="presets" role="group" aria-label="Typing presets">
+      <button class="btn" id="fastPreset" aria-pressed="true">Fast</button>
+      <button class="btn" id="humanPreset" aria-pressed="false">Human</button>
     </div>
-
-    <div class="section">
-      <label for="typoChanceSlider">Typo rate <span id="typoChanceValue">5%</span></label>
-      <input type="range" id="typoChanceSlider" min="0" max="50" value="5" step="1">
-      <div class="help-text">0% = no typos · 50% = very frequent</div>
+    <div class="tuning">
+      <div>
+        <label for="speedSlider">Delay <span id="speedValue">10ms</span></label>
+        <input type="range" id="speedSlider" min="10" max="200" value="10">
+      </div>
+      <div>
+        <label for="typoChanceSlider">Typo rate <span id="typoChanceValue">0%</span></label>
+        <input type="range" id="typoChanceSlider" min="0" max="50" value="0" step="1">
+      </div>
     </div>
 
     <div class="buttons">

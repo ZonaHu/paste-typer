@@ -40,6 +40,10 @@ embedded-site access. Keep private document IDs and clipboard data out of issues
 
 Keep them focused. One fix or one adapter per PR. Describe what you tested it against.
 
+## Store package
+
+From the repository root run `python3 scripts/package_store.py`. The script reads the version from the manifest, packages only the listed extension files and license, then verifies the ZIP contents and writes a SHA-256 file under `dist/store-<version>/`. Keep generated files out of Git. Check the [1.4.1 validation record](docs/releases/v1.4.1-validation.md) for the clean-profile test commands.
+
 ## Testing
 
 Run the frame routing and selection regression checks with Node.js:

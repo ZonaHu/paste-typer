@@ -131,12 +131,13 @@ for (const kind of ['popup', 'floating']) {
       assert.equal(await makesTypo(state.messages.at(-1).typoChance, Math.max(0, probability - 0.000001)), percent > 0);
     });
   }
-  test(`${kind} defaults to 5% when no rate was saved`, async () => {
+  test(`${kind} defaults to Fast with no simulated mistakes`, async () => {
     const state = controls(kind);
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(state.controller.typoChanceValue.textContent, '5%');
+    assert.equal(state.controller.typoChanceValue.textContent, '0%');
+    assert.equal(String(state.controller.speedSlider.value), '10');
     await state.controller.startTyping({ isTrusted: true });
-    assert.equal(state.messages.at(-1).typoChance, 0.05);
+    assert.equal(state.messages.at(-1).typoChance, 0);
   });
 }
 
@@ -149,10 +150,10 @@ for (const [percent, probability] of [[0, 0], [5, 0.05], [10, 0.1]]) {
   });
 }
 
-test('context menu and engine share a 5% default for absent or invalid settings', async () => {
+test('context menu and engine share a 0% default for absent or invalid settings', async () => {
   for (const rate of [undefined, '', 'invalid', '-1', '51']) {
-    assert.equal((await contextMenu(rate)).typoChance, 0.05);
-    assert.equal(engine(rate).typoChance, 0.05);
+    assert.equal((await contextMenu(rate)).typoChance, 0);
+    assert.equal(engine(rate).typoChance, 0);
   }
 });
 
@@ -163,4 +164,20 @@ test('a delayed saved rate cannot overwrite an explicit Start rate of zero', asy
   deferred.listeners[0]({ action: 'startTyping', text: 'source', typoChance: 0 }, {}, () => {});
   deferred.complete();
   assert.equal(typer.typoChance, 0);
+});
+
+test('Fast never schedules a human pause, even when every pause draw would win', async () => {
+  const typer = engine(undefined, 0);
+  const waits = [];
+  let output = '';
+  Object.assign(typer, {
+    isTyping: true, currentGraphemes: [...'example'],
+    sleep: async ms => { waits.push(ms); },
+    currentAdapter: { async typeCharacter(_, char) { output += char; return { success: true }; } }
+  });
+  assert.equal(typer.typingSpeed, 10);
+  assert.equal((await contextMenu()).speed, 10);
+  await typer.continueTyping();
+  assert.equal(output, 'example');
+  assert.deepEqual(waits, Array(7).fill(10));
 });

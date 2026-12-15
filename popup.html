@@ -66,7 +66,7 @@
       display: flex;
       align-items: center;
       gap: 11px;
-      padding: 16px 18px;
+      padding: 9px 16px;
       background:
         radial-gradient(120% 140% at 0% 0%, rgba(99,102,241,.16), transparent 60%),
         var(--bg);
@@ -95,7 +95,7 @@
       margin-top: 1px;
     }
 
-    .container { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .container { padding: 9px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
 
     .section { display: flex; flex-direction: column; }
 
@@ -111,7 +111,7 @@
 
     .text-area {
       width: 100%;
-      height: 64px;
+      height: 56px;
       padding: 10px 12px;
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-sm);
@@ -139,7 +139,7 @@
     }
 
     .btn {
-      padding: 10px 14px;
+      padding: 9px 14px;
       border: 1px solid transparent;
       border-radius: var(--radius-sm);
       cursor: pointer;
@@ -175,7 +175,7 @@
 
     .btn-clipboard, .btn-info, .btn-gray { /* aliases kept for popup.js class hooks */ }
 
-    .full { width: 100%; }
+    .full { grid-column: 1 / -1; width: 100%; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
     .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -192,24 +192,20 @@
     .status.error   { background: var(--error-bg);   color: var(--error-fg);   border-color: var(--error-bd); }
     .status.info    { background: var(--info-bg);     color: var(--info-fg);    border-color: var(--info-bd); }
 
-    .element-info {
-      font-size: 11px;
-      color: var(--muted);
-      background: var(--surface);
-      padding: 9px 11px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      line-height: 1.5;
+    .destination { display: flex; gap: 10px; align-items: center; }
+    .element-info { flex: 1; font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
+    #findInputs { padding: 7px 10px; color: var(--accent-strong); }
+    #targetHint { margin: 0; padding-right: 108px; color: var(--muted); }
+    .guide { position: relative; margin-bottom: 7px; }
+    summary { position: absolute; right: 0; top: 0; width: max-content; margin-left: auto; color: var(--accent-strong); cursor: pointer; font-size: 11px; font-weight: 600; }
+    #example { margin-top: 6px; padding: 10px; background: var(--surface); font-size: 12px; border-radius: 8px; }
+    .sample { background: var(--bg); padding: 7px; border: 1px solid var(--border-strong); margin-block: 6px; border-radius: 6px; }
+    .sample span { display: block; font: 14px monospace; width: 8ch; overflow: hidden; white-space: nowrap; }
+    @media (prefers-reduced-motion: no-preference) {
+      details[open] .sample span { animation: sample-text 1.4s steps(8, end); }
+      @keyframes sample-text { from { width: 0; } to { width: 8ch; } }
     }
-    .element-info code {
-      background: var(--bg);
-      padding: 2px 5px;
-      border-radius: 5px;
-      border: 1px solid var(--border);
-      font-family: ui-monospace, 'Roboto Mono', monospace;
-      font-size: 10.5px;
-      color: var(--accent-strong);
-    }
+    #resetTyping { padding-inline: 6px; }
 
     .card {
       padding: 12px;
@@ -255,11 +251,11 @@
     .navigation-buttons { display: flex; gap: 8px; }
     .navigation-row .btn, .navigation-buttons .btn { padding: 8px 12px; font-size: 12px; }
 
-    .help-text { font-size: 11px; color: var(--faint); margin-top: 2px; line-height: 1.45; }
+    .help-text { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
 
     .support-footer {
       border-top: 1px solid var(--border);
-      padding-top: 10px;
+      padding-top: 6px;
       text-align: center;
       font-size: 11px;
       color: var(--muted);
@@ -268,6 +264,12 @@
     .support-footer a:hover { text-decoration: underline; }
     .support-footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
     .support-provider { margin-top: 2px; color: var(--faint); font-size: 10px; }
+    .presets, .tuning { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .presets { padding: 3px; gap: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+    .presets .btn { padding: 5px; color: var(--muted); background: transparent; }
+    .presets [aria-pressed="true"] { color: var(--accent-strong); background: var(--accent-soft); }
+    .tuning > div { min-width: 0; }
+    .tuning label { display: flex; justify-content: space-between; margin-bottom: 0; }
   </style>
 </head>
 <body>
@@ -280,55 +282,15 @@
     </div>
     <div class="header-text">
       <h1>Paste Typer</h1>
-      <p>Type clipboard text, naturally</p>
+      <p>Choose a field, load text, then press Start.</p>
     </div>
   </div>
 
   <div class="container">
-    <div class="section quick">
-      <button class="btn btn-ghost btn-clipboard" id="loadClipboard">Clipboard</button>
-      <button class="btn btn-ghost btn-info" id="openFloatingUI">Floating UI</button>
-    </div>
-
-    <div class="section">
-      <label for="textInput">Text to type</label>
-      <textarea id="textInput" class="text-area" placeholder="Enter text or load from clipboard..."></textarea>
-      <div class="text-privacy" id="textPrivacy">
-        <label class="remember-label"><input type="checkbox" id="rememberText" checked disabled> Remember text</label>
-        <button class="btn" id="deleteSavedText" type="button" disabled>Delete saved text</button>
-      </div>
-      <div class="help-text">Off deletes saved text. New text stays only while this panel is open.</div>
-    </div>
-
-    <div class="section">
-      <label for="speedSlider">Speed <span id="speedValue">50ms</span></label>
-      <input type="range" id="speedSlider" min="10" max="200" value="50">
-    </div>
-
-    <div class="section">
-      <label for="typoChanceSlider">Typo rate <span id="typoChanceValue">5%</span></label>
-      <input type="range" id="typoChanceSlider" min="0" max="50" value="5" step="1">
-      <div class="help-text">0% = no typos · 50% = very frequent</div>
-    </div>
-
-    <div class="section">
-      <div class="help-text" id="targetHint">On a supported page, click your field before opening Paste Typer, or use Navigate below to choose it now.</div>
-      <div class="row">
-        <button class="btn btn-primary full" id="startTyping" aria-describedby="targetHint">Start</button>
-        <button class="btn btn-warning" id="pauseTyping" style="display: none;">Pause</button>
-        <button class="btn btn-secondary" id="stopTyping" style="display: none;">Stop</button>
-      </div>
-      <div class="help-text" id="helpText" style="display: none;">
-        Pause: can resume · Stop: must restart
-      </div>
-    </div>
-
-    <div class="section row">
+    <div class="destination">
+      <div id="elementInfo" aria-live="polite" class="element-info">Checking the destination…</div>
       <button class="btn btn-ghost btn-info" id="findInputs">Navigate</button>
-      <button class="btn btn-ghost" id="openRows">Fill rows</button>
-      <button class="btn btn-ghost btn-gray" id="resetTyping">Clear entire field</button>
     </div>
-    <div class="help-text">Clear entire field deletes all text in the selected field, including existing text.</div>
 
     <div id="navigationControls" class="card" style="display: none;">
       <div class="navigation-header">Navigation mode</div>
@@ -343,6 +305,66 @@
       </div>
     </div>
 
+    <div class="section quick">
+      <button class="btn btn-ghost btn-clipboard" id="loadClipboard">Clipboard</button>
+      <button class="btn btn-ghost btn-info" id="openFloatingUI">Floating UI</button>
+    </div>
+
+    <div class="section">
+      <label for="textInput">Text to type</label>
+      <textarea id="textInput" class="text-area" placeholder="Enter text or load from clipboard..."></textarea>
+      <div class="text-privacy" id="textPrivacy">
+        <label class="remember-label"><input type="checkbox" id="rememberText" checked disabled> Remember text</label>
+        <button class="btn" id="deleteSavedText" type="button" disabled>Delete saved text</button>
+      </div>
+      <div class="help-text">Off clears saved text. Drafts disappear on close.</div>
+    </div>
+
+    <div class="presets" role="group" aria-label="Typing presets">
+      <button class="btn" id="fastPreset" aria-pressed="true">Fast</button>
+      <button class="btn" id="humanPreset" aria-pressed="false">Human</button>
+    </div>
+    <div class="tuning">
+      <div>
+        <label for="speedSlider">Delay <span id="speedValue">10ms</span></label>
+        <input type="range" id="speedSlider" min="10" max="200" value="10">
+      </div>
+      <div>
+        <label for="typoChanceSlider">Typo rate <span id="typoChanceValue">0%</span></label>
+        <input type="range" id="typoChanceSlider" min="0" max="50" value="0" step="1">
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="guide">
+        <div class="help-text" id="targetHint">Use Navigate → Select to switch.</div>
+        <details>
+          <summary>See an example</summary>
+          <div id="example">
+            <b>Example · Reference code</b>
+            <div class="sample"><span>REF-4829</span></div>
+            Click the field on the page first. Open Paste Typer, choose Clipboard, then press Start.
+            Already have a draft? Navigate and Select keep it open.
+          </div>
+        </details>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary full" id="startTyping" aria-describedby="targetHint">Start</button>
+        <button class="btn btn-warning" id="pauseTyping" style="display: none;">Pause</button>
+        <button class="btn btn-secondary" id="stopTyping" style="display: none;">Stop</button>
+      </div>
+      <div class="help-text" id="helpText" style="display: none;">
+        Pause: can resume · Stop: must restart
+      </div>
+    </div>
+
+    <div id="status" role="status" class="status" style="display: none;"></div>
+    <div class="section row">
+      <button class="btn btn-ghost" id="openRows">Fill rows</button>
+      <button class="btn btn-ghost btn-gray" id="resetTyping">Clear entire field</button>
+    </div>
+    <div class="help-text">Clear deletes all text in the selected field.</div>
+
     <div id="progressContainer" class="card" style="display: none;">
       <div class="progress-header">
         <span>Progress</span>
@@ -353,14 +375,12 @@
       </div>
     </div>
 
-    <div id="status" class="status" style="display: none;"></div>
     <div id="frameAccess" class="card" style="display: none;">
       <label for="frameOrigin">Allow access to an embedded editor's site</label>
       <select id="frameOrigin" style="width: 100%; margin: 8px 0;"></select>
       <button id="allowFrame" class="btn btn-ghost">Allow selected site</button>
       <div class="help-text">Choose the site hosting your editor. Access is optional and can be revoked in Chrome's extension settings. After allowing, click the editor before starting.</div>
     </div>
-    <div id="elementInfo" class="element-info" style="display: none;"></div>
     <div class="support-footer">
       Paste Typer is free. <a href="https://buy.stripe.com/eVq7sD6jXcW19Cm90G3oA00" target="_blank" rel="noopener noreferrer" aria-label="Support Paste Typer on Stripe (opens a new tab)">Support development ↗</a>
       <div class="support-provider">Checkout by SOLA SPIN on Stripe</div>

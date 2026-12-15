@@ -22,7 +22,7 @@ class PasteTyper {
     this.currentAdapter = null; // 当前使用的适配器
     this.lastError = null;
     this.deliveryVerified = true;
-    this.typingSpeed = 50; // Base delay between characters in ms
+    this.typingSpeed = PTTypoRate.normalizeSpeed(); // Base delay between characters in ms
     this.speedVariation = 20; // Random variation in typing speed
     this.pauseChance = 0.1; // Chance of pausing during typing
     this.pauseDuration = 200; // Duration of pauses in ms
@@ -75,7 +75,7 @@ class PasteTyper {
         // startTyping resolves once typing has started (target found and focused);
         // report the real outcome so the popup can show "no input
         // field found" instead of a false success.
-        this.startTyping(request.text, request.targetElement)
+        this.startTyping(request.text, request.targetElement, request.fromContextMenu)
           .then(() => sendResponse({success: true}))
           .catch((error) => sendResponse({success: false, error: error.message}));
       } else if (request.action === 'stopTyping') {
@@ -93,18 +93,21 @@ class PasteTyper {
           sendResponse({success: false, error: error.message});
         });
       } else if (request.action === 'getActiveElement') {
-        const element = targetTracker.getTarget() || document.activeElement;
-        if (!element) {
-          sendResponse({ tagName: '', type: '', id: '', className: '', isEditable: false });
-        } else {
-          sendResponse({
-            tagName: element.tagName,
-            type: element.type,
-            id: element.id,
-            className: element.className,
-            isEditable: this.isEditableElement(element)
-          });
-        }
+        const selected = targetTracker.getTarget();
+        const canvas = GoogleDocsAdapter.detect();
+        const fallback = !canvas && !targetTracker.element ? targetTracker.fallback() : null;
+        const field = selected || fallback?.element;
+        // A wrapping label can include textarea contents. Only read its own text nodes.
+        const caption = field?.labels?.[0];
+        const name = caption && Array.from(caption.childNodes)
+          .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(' ').trim();
+        const label = field && (name || field.getAttribute('aria-label') ||
+          field.placeholder || field.name || field.id || field.type || 'Text editor');
+        const active = selected || document.activeElement;
+        sendResponse({ id: active?.id || '', type: active?.type, tagName: active?.tagName,
+          className: active?.className, isEditable: this.isEditableElement(active),
+          canvas, count: fallback?.count, invalid: !!targetTracker.element && !selected,
+          label: label?.trim().slice(0, 64), selected: !!selected });
       } else if (request.action === 'findAndHighlightInputs') {
         const count = this.findAndHighlightInputs();
         sendResponse({count: count});
@@ -416,7 +419,7 @@ class PasteTyper {
     return targetTracker.isEditable(element);
   }
 
-  async startTyping(text, useActiveElement = true) {
+  async startTyping(text, useActiveElement = true, fromContextMenu = false) {
     if (this.rowFillToken) throw new Error('A row is being filled. Stop it or wait before starting.');
     if (this.clearingSession != null) throw new Error('Clear is still in progress. Stop it or wait before starting.');
     if (this.isTyping || this.startingSession != null) {
@@ -471,12 +474,14 @@ class PasteTyper {
         // resetTyping action, never part of starting a session.
 
         // 开始逐字输入（不等待完成，异步执行）
+        showActiveIndicator();
         this.continueTyping(sessionId).catch(err => {
           if (sessionId !== this.sessionId) return;
           this.sessionState = 'error';
           console.error('[PasteTyper] Typing error:', err);
           this.lastError = err.message;
           this.isTyping = false;
+          if (fromContextMenu) showActiveIndicator('Typing stopped. Check the field before retrying.', true);
         });
         return;
       } catch (error) {
@@ -537,7 +542,7 @@ class PasteTyper {
         await this.sleep(delay);
         
         // Random pause simulation
-        if (Math.random() < this.pauseChance) {
+        if (this.typingSpeed > 10 && Math.random() < this.pauseChance) {
           await this.sleep(this.pauseDuration);
         }
         if (!await this.waitForSession(sessionId)) break;
@@ -640,86 +645,6 @@ class PasteTyper {
     return Math.max(10, baseDelay + variation);
   }
 
-  findBestEditableElement() {
-    // Try to find the most likely input element with broader search
-    const selectors = [
-      'input[type="text"]',
-      'input[type="email"]', 
-      'input[type="password"]',
-      'input[type="search"]',
-      'input[type="url"]',
-      'input[type="tel"]',
-      'input:not([type])', // Default input type is text
-      'textarea',
-      '[contenteditable="true"]',
-      '[contenteditable=""]', // Sometimes contenteditable has empty value
-      'div[contenteditable]',
-      'p[contenteditable]',
-      'span[contenteditable]'
-    ];
-    
-    const inputs = Array.from(document.querySelectorAll(selectors.join(', '))).filter(input => this.isEditableElement(input));
-    
-    if (inputs.length === 0) {
-      // Last resort: look for any element with contenteditable
-      const editables = Array.from(document.querySelectorAll('[contenteditable]')).filter(input => this.isEditableElement(input));
-      if (editables.length > 0) {
-        return [...editables].find(element => targetTracker.isEditable(element) &&
-          element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0) || null;
-      }
-      return null;
-    }
-    
-    // Scoring system to find the best input
-    let bestElement = null;
-    let bestScore = -1;
-    
-    for (let input of inputs) {
-      let score = 0;
-      const rect = input.getBoundingClientRect();
-      
-      // Skip invisible elements
-      if (!targetTracker.isEditable(input) || rect.width === 0 || rect.height === 0) continue;
-      
-      // Prioritize focused element
-      if (input === document.activeElement) score += 100;
-      
-      // Prioritize visible elements
-      if (rect.width > 0 && rect.height > 0) score += 50;
-      
-      // Prioritize larger elements
-      score += Math.min(rect.width * rect.height / 1000, 20);
-      
-      // Prioritize elements in viewport
-      if (rect.top >= 0 && rect.left >= 0 && 
-          rect.bottom <= window.innerHeight && 
-          rect.right <= window.innerWidth) {
-        score += 30;
-      }
-      
-      // Prioritize standard input types
-      if (input.tagName === 'INPUT' || input.tagName === 'TEXTAREA') {
-        score += 20;
-      }
-      
-      // Prefer elements that look like text input fields
-      const placeholder = input.placeholder || input.getAttribute('aria-label') || '';
-      if (placeholder.toLowerCase().includes('text') || 
-          placeholder.toLowerCase().includes('message') ||
-          placeholder.toLowerCase().includes('comment') ||
-          placeholder.toLowerCase().includes('write')) {
-        score += 10;
-      }
-      
-      if (score > bestScore) {
-        bestScore = score;
-        bestElement = input;
-      }
-    }
-    
-    return bestElement;
-  }
-
   async stopMappedRow(token) {
     if (!this.rowFillToken || token !== this.rowFillToken) return;
     this.rowFillStopped = true;
@@ -809,103 +734,51 @@ class PasteTyper {
     this.currentText = '';
     this.currentGraphemes = [];
     
-    // Try multiple strategies to find the element to clear
-    let elementToClear = null;
-    let fromAdapter = false;
-
-    // Strategy 0: Ask the active adapter to resolve the target. Site-specific
-    // adapters (e.g. Google Docs) locate editors that the generic DOM queries
-    // below cannot find.
-    const adapter = typeof adapterManager !== 'undefined' && adapterManager
-      ? adapterManager.getAdapter() : null;
+    const adapter = adapterManager.getAdapter();
     if (adapter instanceof GoogleDocsAdapter) {
       throw new Error('Clear is unavailable in Google Docs/Slides. Select and delete text in the document to avoid clearing the wrong content.');
     }
-    if (targetTracker.element && !targetTracker.getTarget()) {
-      throw new Error('The selected input is no longer editable. Click another input and try again.');
-    }
-    if (adapter) {
-      try {
-        const targetResult = await adapter.getTarget(true);
-        this.checkClearSession(sessionId);
-        if (targetResult && targetResult.element) {
-          elementToClear = targetResult.element;
-          fromAdapter = true;
-          this.currentAdapter = adapter;
-          debug.log('Using adapter-resolved target:', elementToClear);
-        }
-      } catch (e) {
-        debug.warn('Adapter getTarget failed during reset:', e);
-      }
-    }
-
+    // Never fall back to another field after the adapter refused a destination.
+    const { element: elementToClear, error } = await adapter.getTarget(true);
     this.checkClearSession(sessionId);
-
-    // Strategy 1: Use the stored target element
-    if (!elementToClear && this.targetElement && this.isEditableElement(this.targetElement)) {
-      elementToClear = this.targetElement;
-      debug.log('Using stored target element:', elementToClear);
-    }
-
-    // Strategy 2: Use the currently active element
-    if (!elementToClear) {
-      const activeElement = document.activeElement;
-      if (activeElement && this.isEditableElement(activeElement)) {
-        elementToClear = activeElement;
-        debug.log('Using active element:', elementToClear);
-      }
-    }
-
-    // Strategy 3: Find the best editable element
-    if (!elementToClear) {
-      elementToClear = this.findBestEditableElement();
-      debug.log('Using best editable element:', elementToClear);
-    }
+    if (!elementToClear) throw new Error(error || 'Choose a field before clearing it.');
+    this.currentAdapter = adapter;
 
     if (this.isProtectedBlockEditor(elementToClear)) {
       throw new Error('Clear is unavailable in this block-based editor because it could delete other blocks or the page title. Select and delete the intended text using the editor.');
     }
 
-    if (elementToClear && (fromAdapter || this.isEditableElement(elementToClear))) {
-      // Check if this is a Monaco editor or similar complex editor
-      const isMonacoEditor = this.isMonacoEditor(elementToClear);
-      debug.log('Is Monaco editor:', isMonacoEditor);
-      
-      // Stop must wait for a Clear edit that has already been dispatched.
-      const operation = (async () => {
-        if (typeof adapter?.reset === 'function') {
-          await adapter.reset(elementToClear);
-        } else {
-          // Focus the element first and ensure it's ready
-          elementToClear.focus();
-          await this.sleep(100); // Give focus time to settle
-          this.checkClearSession(sessionId);
+    // Stop must wait for a Clear edit that has already been dispatched.
+    const operation = (async () => {
+      if (typeof adapter?.reset === 'function') {
+        await adapter.reset(elementToClear);
+      } else {
+        // Focus the element first and ensure it's ready
+        elementToClear.focus();
+        await this.sleep(100); // Give focus time to settle
+        this.checkClearSession(sessionId);
 
-          // Get current text content
-          let currentText = '';
-          if (elementToClear.tagName === 'INPUT' || elementToClear.tagName === 'TEXTAREA') {
-            currentText = elementToClear.value;
-          } else if (elementToClear.contentEditable === 'true' || elementToClear.isContentEditable) {
-            currentText = elementToClear.textContent || elementToClear.innerText || '';
-          }
-
-          debug.log('Element to clear:', elementToClear.tagName, 'Current text length:', currentText.length);
-
-          // Always try to clear, even if text appears empty (might be hidden content)
-          await this.simulateHumanDeletion(elementToClear, Math.max(currentText.length, 1), sessionId);
+        // Get current text content
+        let currentText = '';
+        if (elementToClear.tagName === 'INPUT' || elementToClear.tagName === 'TEXTAREA') {
+          currentText = elementToClear.value;
+        } else if (elementToClear.contentEditable === 'true' || elementToClear.isContentEditable) {
+          currentText = elementToClear.textContent || elementToClear.innerText || '';
         }
-      })();
-      this.pendingInput = operation;
-      try { await operation; }
-      finally { if (this.pendingInput === operation) this.pendingInput = null; }
-      this.checkClearSession(sessionId);
 
-      // Store this as our target element for future operations
-      this.targetElement = elementToClear;
-    } else {
-      debug.warn('No suitable element found to clear');
-      throw new Error('No editable input field found to reset');
-    }
+        debug.log('Element to clear:', elementToClear.tagName, 'Current text length:', currentText.length);
+
+        // Always try to clear, even if text appears empty (might be hidden content)
+        await this.simulateHumanDeletion(elementToClear, Math.max(currentText.length, 1), sessionId);
+      }
+    })();
+    this.pendingInput = operation;
+    try { await operation; }
+    finally { if (this.pendingInput === operation) this.pendingInput = null; }
+    this.checkClearSession(sessionId);
+
+    // Store this as our target element for future operations
+    this.targetElement = elementToClear;
   }
 
   async simulateHumanDeletion(element, textLength, sessionId) {
@@ -1563,33 +1436,10 @@ class PasteTyper {
     debug.log('Direct clear completed');
   }
 
-  _isNavigationTarget(element) {
-    if (!targetTracker.isEditable(element) || element.matches(':disabled') || element.closest('[inert]')) return false;
-    if (element.matches('[data-content-editable-root="true"]')) return false;
-    // Nested editable blocks share their parent's editing host; re-enabled
-    // editors inside a contenteditable=false island are separate targets.
-    if (!['INPUT', 'TEXTAREA'].includes(element.tagName) && element.parentElement?.isContentEditable &&
-        !element.matches('[data-content-editable-leaf="true"]')) return false;
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return false;
-    const style = getComputedStyle(element);
-    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
-    for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
-      const computed = getComputedStyle(ancestor);
-      if (computed.display === 'none' || computed.contentVisibility === 'hidden' || Number(computed.opacity) === 0) return false;
-    }
-    return true;
-  }
-
-  _findNavigationTargets() {
-    return Array.from(document.querySelectorAll('input, textarea, [contenteditable]'))
-      .filter(element => this._isNavigationTarget(element));
-  }
-
   _refreshNavigationTargets() {
     const selected = this.availableInputs[this.selectedInputIndex];
     this.availableInputs.forEach(input => input.classList.remove('paste-typer-input-available', 'paste-typer-input-selected'));
-    this.availableInputs = this._findNavigationTargets();
+    this.availableInputs = targetTracker.fields();
     this.selectedInputIndex = this.availableInputs.indexOf(selected);
     this.highlightAllInputs();
   }
@@ -1598,7 +1448,7 @@ class PasteTyper {
     document.querySelectorAll('.paste-typer-highlight').forEach(el => {
       el.classList.remove('paste-typer-highlight');
     });
-    const inputs = this._findNavigationTargets();
+    const inputs = targetTracker.fields();
     let count = 0;
     
     // Add CSS for highlighting if not already added
@@ -1663,7 +1513,7 @@ class PasteTyper {
   startInputNavigation() {
     const target = targetTracker.getTarget() || document.activeElement;
     this.stopInputNavigation();
-    this.availableInputs = this._findNavigationTargets();
+    this.availableInputs = targetTracker.fields();
     this.selectedInputIndex = this.availableInputs.indexOf(target);
     if (this.selectedInputIndex < 0 && target?.isContentEditable) {
       // Clicks on a rich-text paragraph can be tracked inside its editing host.
@@ -1743,7 +1593,7 @@ class PasteTyper {
       targetTracker.select(range);
     }
     // A page may remove, disable or redirect focus during its focus handler.
-    if (!this._isNavigationTarget(selectedInput) || targetTracker.activeElement() !== selectedInput) {
+    if (!targetTracker.isField(selectedInput) || targetTracker.activeElement() !== selectedInput) {
       this._refreshNavigationTargets();
       this.highlightSelectedInput();
       return false;
@@ -1866,7 +1716,7 @@ const pasteTyper = new PasteTyper();
 let indicator = null;
 let indicatorHideTimer = null;
 
-function showActiveIndicator() {
+function showActiveIndicator(message = 'Paste Typer Active', failed = false) {
   // In an editor document (TinyMCE, CKEditor 4 iframes) the body is the user's
   // content, so the label would be saved with it.
   if (!document.body || document.body.isContentEditable || document.designMode === 'on') return;
@@ -1888,20 +1738,17 @@ function showActiveIndicator() {
       display: none;
       box-shadow: 0 2px 8px rgba(0,0,0,0.2);
     `;
-    indicator.textContent = 'Paste Typer Active';
+
     document.body.appendChild(indicator);
   }
 
+  indicator.textContent = message;
+  indicator.style.background = failed ? '#912018' : '#187343';
+  indicator.setAttribute('role', failed ? 'alert' : 'status');
+  indicator.style.pointerEvents = 'none';
   indicator.style.display = 'block';
   clearTimeout(indicatorHideTimer);
   indicatorHideTimer = setTimeout(() => {
     indicator.style.display = 'none';
-  }, 3000);
+  }, failed ? 6000 : 3000);
 }
-
-// Show indicator when typing starts
-chrome.runtime.onMessage.addListener((request) => {
-  if (request.action === 'startTyping') {
-    showActiveIndicator();
-  }
-});
