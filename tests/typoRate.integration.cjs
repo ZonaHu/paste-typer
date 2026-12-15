@@ -52,7 +52,19 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => document.getElementById('paste-typer-floating-ui').shadowRoot.getElementById('textInput').value === 'saved source');
     assert.equal(await panel.locator('#typoChanceValue').textContent(), '5%');
     for (const view of [popup, panel]) {
-      for (const rate of ['0', '5', '10']) {
+      assert.equal(await view.locator('#humanPreset').getAttribute('aria-pressed'), 'true');
+      await view.locator('#fastPreset').click();
+      await popup.waitForFunction(async () => {
+        const { pasteTyperSettings: saved } = await chrome.storage.local.get('pasteTyperSettings');
+        return saved.speed === '10' && saved.typoChance === '0' && saved.text === 'saved source';
+      });
+      assert.equal(await view.locator('#typoChanceValue').textContent(), '0%');
+      await view.locator('#humanPreset').click();
+      await popup.waitForFunction(async () => {
+        const { pasteTyperSettings: saved } = await chrome.storage.local.get('pasteTyperSettings');
+        return saved.speed === '50' && saved.typoChance === '5';
+      });
+      for (const rate of ['0', '5', '10', '5']) {
         await view.locator('#typoChanceSlider').fill(rate);
         // Range fill dispatches synthetic input; physical keys exercise the
         // floating controller's trusted-event boundary.

@@ -45,7 +45,11 @@ class StandardInputAdapter extends InputAdapter {
       }
     }
 
-    targetElement = this._findBestEditableElement();
+    const fallback = targetTracker.fallback();
+    if (fallback.count > 1) {
+      return { element: null, error: 'Several fields found. Use Navigate and Select in the popup, or click the field first.' };
+    }
+    targetElement = fallback.element;
 
     if (!targetElement) {
       return {
@@ -548,28 +552,6 @@ class StandardInputAdapter extends InputAdapter {
    */
   _isEditableElement(element) {
     return targetTracker.isEditable(element) && (!this.acceptsTarget || this.acceptsTarget(element));
-  }
-
-  /**
-   * 查找最佳可编辑元素
-   */
-  _findBestEditableElement() {
-    const inputs = document.querySelectorAll('input, textarea');
-    for (const input of inputs) {
-      const rect = input.getBoundingClientRect();
-      if (this._isEditableElement(input) && rect.width > 0 && rect.height > 0) {
-        return input;
-      }
-    }
-
-    const editables = document.querySelectorAll('[contenteditable="true"]');
-    for (const editable of editables) {
-      if (editable !== document.body && this._isEditableElement(editable)) {
-        return editable;
-      }
-    }
-
-    return null;
   }
 
   /**

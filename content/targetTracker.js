@@ -129,6 +129,31 @@ class TargetTracker {
     return this.isEditable(this.element) ? this.element : null;
   }
 
+  isField(element) {
+    if (!this.isEditable(element) || element === document.body ||
+        element.matches('[data-content-editable-root="true"]')) return false;
+    // A nested editable usually shares its editing host. Notion leaves are separate fields.
+    return ['INPUT', 'TEXTAREA'].includes(element.tagName) ||
+      !element.parentElement?.isContentEditable || element.matches('[data-content-editable-leaf="true"]');
+  }
+
+  fields() {
+    return Array.from(document.querySelectorAll('input, textarea, [contenteditable]'))
+      .filter(element => this.isField(element));
+  }
+
+  fallback() {
+    const fields = this.fields();
+    // A single split-code widget may have several boxes. Never guess between widgets.
+    if (fields.length > 1) {
+      const boxes = SplitCodeInputAdapter.groupFor(fields[0]);
+      if (boxes.length !== fields.length || !boxes.every((box, i) => box === fields[i])) {
+        return { count: fields.length };
+      }
+    }
+    return { count: fields.length ? 1 : 0, element: fields[0] };
+  }
+
   restore(element) {
     const saved = element === this.element ? this.selection : null;
     element.focus({ preventScroll: true });

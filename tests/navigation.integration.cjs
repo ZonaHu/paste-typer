@@ -44,7 +44,7 @@ const server = http.createServer((req, res) => {
 (async () => {
   let context;
   try {
-    await new Promise(resolve => server.listen(0, resolve));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     context = await chromium.launchPersistentContext(path.join(scratch, 'profile'), {
       headless: true, channel: 'chrome', ignoreDefaultArgs: ['--disable-extensions'],
       args: ['--enable-unsafe-extension-debugging']
@@ -101,6 +101,36 @@ const server = http.createServer((req, res) => {
       await page.locator('#message').focus();
       await route({ action: 'startInputNavigation' });
       assert.equal(await selected(), 'message');
+    });
+    await check('Start and Clear never guess between a search box and a form', async () => {
+      await page.goto(`http://127.0.0.1:${server.address().port}/recruitment`);
+      await page.locator('#loose').evaluate(field => { field.value = 'keep'; });
+      for (const action of ['startTyping', 'resetTyping']) {
+        const result = await route({ action, text: 'PRIVATE', targetElement: true });
+        assert.equal(result.success, false);
+        assert.match(result.error, /Navigate/);
+      }
+      assert.equal(await page.locator('#loose').inputValue(), 'keep');
+      assert.equal(await page.locator('#firstName').inputValue(), '');
+      await route({ action: 'startInputNavigation' });
+      assert.equal(await selected(), 'firstName');
+      await route({ action: 'selectCurrentInput' });
+      assert.equal((await route({ action: 'startTyping', text: 'OK', targetElement: true })).success, true);
+      await page.waitForFunction(() => document.getElementById('firstName').value === 'OK');
+      assert.equal(await page.locator('#loose').inputValue(), 'keep');
+    });
+    await check('a rejected right-click edit explains the interruption without exposing text', async () => {
+      await page.goto(`http://127.0.0.1:${server.address().port}/focused`);
+      await page.locator('#message').evaluate(field => {
+        field.focus();
+        field.addEventListener('keydown', e => e.preventDefault());
+      });
+      await route({ action: 'startTyping', text: 'PRIVATE', fromContextMenu: true, targetElement: true });
+      const alert = page.locator('#paste-typer-indicator[role="alert"]');
+      await alert.waitFor();
+      assert.match(await alert.innerText(), /stopped/i);
+      assert.doesNotMatch(await alert.innerText(), /PRIVATE/);
+      assert.equal(await page.locator('#message').inputValue(), '');
     });
     await check('removed selection is not reported as selected', async () => {
       await page.goto(`http://127.0.0.1:${server.address().port}/dynamic`);
@@ -178,17 +208,23 @@ const server = http.createServer((req, res) => {
       const start = panel.getByRole('button', {name: 'Start', exact: true});
       assert.equal(await start.getAttribute('aria-describedby'), 'targetHint');
       assert.equal(await panel.locator('#targetHint').isVisible(), true);
-      await panel.locator('#elementInfo').filter({ hasText: 'not editable' }).waitFor();
+      await panel.locator('#elementInfo').filter({ hasText: '2 fields' }).waitFor();
       assert.doesNotMatch(await panel.locator('#elementInfo').innerText(), /Find Input Fields/);
       await panel.locator('#rememberText').uncheck();
       await panel.locator('#status').filter({ hasText: 'Text will no longer be saved' }).waitFor();
       await panel.locator('#textInput').fill('My draft');
+      await panel.getByText('See an example', { exact: true }).click();
+      assert.equal(await panel.locator('#example').isVisible(), true);
+      assert.equal(await panel.locator('#textInput').inputValue(), 'My draft');
+      assert.equal(await page.locator('#search').inputValue(), '');
+      await panel.getByText('See an example', { exact: true }).click();
       await panel.locator('#typoChanceSlider').fill('0');
       await panel.getByRole('button', {name: 'Navigate', exact: true}).click();
       await panel.locator('#navigationStatus').filter({hasText: 'Input 1 / 2'}).waitFor();
       await panel.getByRole('button', {name: 'Next', exact: true}).click();
       await panel.locator('#navigationStatus').filter({hasText: 'Input 2 / 2'}).waitFor();
       await panel.getByRole('button', {name: 'Select', exact: true}).click();
+      await panel.locator('#elementInfo').filter({ hasText: 'message' }).waitFor();
       assert.equal(await panel.locator('#textInput').inputValue(), 'My draft');
       await start.click();
       await page.waitForFunction(() => document.querySelector('#message').value === 'My draft');

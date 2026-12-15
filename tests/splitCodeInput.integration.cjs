@@ -96,6 +96,10 @@ const server = http.createServer((req, res) => {
     };
     await prepare({ focus: false });
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+    const ambiguous = await route({ action: 'startTyping', text: '483920', targetElement: true });
+    assert.equal(ambiguous.success, false);
+    assert.match(ambiguous.error, /Navigate/);
+    await page.locator('#other').evaluate(field => { field.hidden = true; });
     assert.equal((await type('483920')).error, null);
     assert.deepEqual(await values(), ['4', '8', '3', '9', '2', '0']);
     assert.equal(await page.locator('#other').inputValue(), 'UNTOUCHED');

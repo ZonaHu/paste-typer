@@ -50,7 +50,7 @@ Paste Typer types it for you. It dispatches synthetic `keydown` / `keypress` / `
 - **xterm.js web terminals**, with Enter for each newline
 - **Fields inside web components** (open and closed shadow DOM) and split phone/date boxes that move to the next box
 - **Input navigation mode** to step through editable fields on a page
-- **Zero dependencies, zero network requests** — everything runs locally
+- **Local typing** — no runtime dependencies or remote typing service
 
 ## Install
 
@@ -71,7 +71,9 @@ git clone https://github.com/ZonaHu/paste-typer.git
 **Popup** — click the field where you want the text to go, then open Paste Typer
 from the toolbar. Choose **Clipboard** or enter your text, then click **Start**.
 If the popup is already open, use **Navigate**, choose the field, and click
-**Select**. You can then start typing without closing the popup.
+**Select**. Check the destination at the top before starting. When several ordinary
+fields are available and none is selected, Start and Clear ask you to choose.
+**See an example** shows a sample reference code without touching your draft or the page.
 
 Start inserts at your caret or replaces only selected text, preserving the rest
 of the field. **Clear entire field** explicitly deletes all content in the selected field.
@@ -110,14 +112,14 @@ saved mapping** removes the column-to-field mapping stored on this device.
 link at the bottom of the popup opens a [Stripe-hosted support page](https://buy.stripe.com/eVq7sD6jXcW19Cm90G3oA00)
 in a new tab. Payment details are entered on Stripe, never in the extension.
 
-**Typo rate** — the slider is a percentage per eligible character: 5 means a 5%
-chance. Earlier labels understated the rate while the typing engine used the
-saved value as a percentage. Saved slider values keep that meaning: a saved 5
-still means 5%, and the corrected label now shows 5%. The default is 5% in the
-popup, floating UI and context menu. Set it to 0 for no simulated typos.
-Single-line fields are always typed without typos, so a phone, date or card
-formatter on the page can never reshape a correction. Terminals never get
-typos either: each key runs as it arrives.
+**Typing presets** — Fast uses a 10 ms base delay without random pauses or
+simulated typos. Human uses a 50 ms base delay and a 5% chance of a simulated
+mistake per eligible character. The sliders allow custom settings. A 10 ms
+delay skips random pauses even when you change the typo rate. Actual speed
+depends on the editor. Ordinary single-line inputs and terminals never get
+simulated typos. Saved slider values take precedence over the Fast defaults,
+including in the right-click menu.
+
 **Text privacy** — turn off **Remember text** in either UI to delete saved source
 and keep future text only in that open panel. You can still type it normally.
 **Delete saved text** removes saved source without resetting your preferences.
@@ -210,9 +212,11 @@ floating-ui.html / floating-ui.js  floating markup / isolated content-script con
 
 ## Privacy
 
-No network requests. No analytics. No accounts.
+Typing runs locally without an account. Chrome opens an optional Google Form
+when you uninstall version 1.4.1. You can close it without answering. Only you
+can supply a website domain to the form. Paste Typer never fills it in for you.
 
-- The clipboard is read **only** when you click "Load from Clipboard" or use the context menu
+- The clipboard is read **only** when you click **Clipboard**, **Load from Clipboard** or **Paste as typed text**. The right-click action types immediately without saving a draft.
 - No required host permissions — `activeTab` covers the main site's origin; embedded sites can be allowed individually
 - Settings live in `chrome.storage.local` (browser-local, not synced); source text can be excluded with Remember text
 
@@ -227,7 +231,7 @@ Full details in [PRIVACY.md](PRIVACY.md).
 | `storage` | Save your preferences (text, speed, typo rate, UI position) |
 | `contextMenus` | The "Paste as typed text" right-click item |
 | `scripting` | Find accessible frames and inject the content script into the active tab on demand |
-| `clipboardRead` | Read the clipboard when you click "Load from Clipboard" |
+| `clipboardRead` | Read text when you use a clipboard button or the right-click typing action |
 
 Optional host access is declared for HTTP/HTTPS sites but is requested only for the
 individual embedded site you select. Content scripts are still injected on demand;

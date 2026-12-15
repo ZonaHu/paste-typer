@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Paste Typer
 
-> Last updated: 2026-12-06. Draft for the next submission; verify dashboard-only fields before publishing.
+> Updated December 14, 2026 for the 1.4.1 submission. Verify dashboard-only fields before publishing.
 
 ## Store listing
 
@@ -12,11 +12,21 @@
 
 Paste Typer helps you enter copied text into web forms that do not accept paste.
 
-Choose text from your clipboard or type it in the popup, click the field you want to fill, and press Start. Adjust typing speed and typo rate, pause or stop a session, or keep controls visible with the floating panel. The extension also offers input navigation and support for Google Docs, Slides, rich text editors, code editors such as Monaco and CodeMirror, and web terminals. Some sites may reject simulated input; check the result before relying on it.
+1. Click the field you want to fill on the website.
+2. Open Paste Typer. Check the destination shown at the top.
+3. Click Clipboard or enter your text, then press Start.
+
+Already in the popup? Use Navigate, then Select to choose a field without closing your draft. You can also right-click a field and choose “Paste as typed text”.
+
+Fast starts at 10 ms with simulated mistakes off. Human adds pauses and simulated corrections in supported editors. You can adjust both sliders, pause or stop, or keep the floating panel open.
+
+Paste Typer simulates typing. Some sites reject simulated input. Try a short sample first and check the result, especially in Google Docs, Slides and terminals.
 
 For repeated entry, open Fill rows, import a CSV or TSV, and match its columns to fields on your form. Click once per row and review the result before submitting. The imported rows stay in the extension window until you close it.
 
-Your text and settings stay in your browser. The extension has no analytics or ads. Paste Typer is free; an optional support link in the popup opens a Stripe-hosted payment page for SOLA SPIN in a new tab only if you click it. Payments and optional feature-request messages are handled by Stripe, not by the extension.
+Your text and settings stay in your browser. The extension has no analytics or ads. Paste Typer is free. An optional support link opens a Stripe-hosted payment page for SOLA SPIN. Stripe handles payments and optional feature-request messages.
+
+When you uninstall, Chrome opens an optional Google Form. You can close it or share one reason and, if you wish, a public website domain. The extension never fills in a site address or clipboard text. The form does not require sign-in or collect your email address.
 
 For help or to report a bug: https://github.com/ZonaHu/paste-typer/issues
 
@@ -31,7 +41,7 @@ For help or to report a bug: https://github.com/ZonaHu/paste-typer/issues
 | Asset | Status |
 | --- | --- |
 | Store icon | `icon128.png`, 128×128 PNG |
-| Store screenshots | Verify existing dashboard assets; refresh the popup screenshot if it shows the old footer |
+| Store screenshot | `dist/store-1.4.1/floating-demo.png` (1280 × 800). Floating panel typing a sample reference code in a local demo form. Review existing dashboard assets for outdated popup screenshots. |
 
 ## Permissions justification
 
@@ -48,7 +58,7 @@ The support link adds no extension permissions.
 
 ## Privacy and data use
 
-**Extension-collected data:** None. The extension keeps remembered source text and preferences in browser-local storage; it does not transmit them to the developer. It does not include analytics, ads, or payment code. Clicking the optional support link opens Stripe's site, where Stripe collects payment details and any optional message under its own terms. See [PRIVACY.md](PRIVACY.md).
+Remembered source text and preferences stay in browser-local storage. The extension supplies Chrome with one static Google Forms URL for uninstall feedback. No browsing history, clipboard contents or identifiers are appended. Google handles the page request on opening. Submitted reasons, optional manually entered domains and timestamps are available to the developer in Google Forms and a private linked Google Sheet. The optional support link opens Stripe's site, where Stripe collects payment details and any optional message under its own terms. See [PRIVACY.md](PRIVACY.md).
 
 **Data use certifications:** Data is not sold, used for unrelated purposes, or used for creditworthiness or lending.
 
@@ -75,13 +85,19 @@ The support link adds no extension permissions.
 | 1.3.0 | 2026-12-05 | Rich/code/terminal editors; Notion text blocks; Docs Unicode; floating input and control fixes | Package prepared for the existing listing |
 | 1.3.1 | 2026-12-05 | Clearer field selection and recovery for an open floating panel after an update | Package prepared for the existing listing |
 | 1.4.0 | 2026-12-06 | One-click row entry, form-first navigation and draft recovery fixes | Package prepared for the existing listing |
+| 1.4.1 | 2026-12-14 | Target preview, first-use example, safer field selection, presets, right-click feedback and optional uninstall survey | Package prepared for the existing listing |
+
+## 1.4.1 update notes
+
+Check your destination before typing. Choose a field with Navigate and Select when several are available. Fast starts with simulated typos off. Human and the sliders let you adjust the pace. Right-click typing uses the saved delay and gives guidance when it cannot start.
+
+No new permissions. Chrome opens the [optional survey](https://docs.google.com/forms/d/e/1FAIpQLScUSMcjwsqENgNT_7UTTrOK9qDCC8hAjzj4yEua6ZNjcKyEnw/viewform) on uninstall. Google Analytics for the Chrome Web Store reports aggregate store activity separately from the extension.
+
+Use the [verified versioned ZIP](docs/releases/v1.4.1-validation.md) for review. The root-level ZIP is obsolete. Publish the matching privacy policy and verify dashboard disclosures before submission.
 
 ## 1.4.0 update notes
 
 CSV/TSV row entry reuses the existing permissions. Only column names and field identifiers are saved locally when a user saves a mapping. Closing the row window discards the imported rows.
-
-Upload `paste-typer-v1.4.0.zip` to the existing Paste Typer item
-(`ofklpccfpgecjdccbnlmjbndkefgjaid`) using **Package → Upload new package**.
 
 ## 1.3.1 update notes
 

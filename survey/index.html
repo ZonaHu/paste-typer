@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Paste Typer feedback</title>
+<style>
+  * { box-sizing: border-box }
+  body { background: #f5f6fb; color: #20233b; font: 16px/1.45 system-ui, sans-serif; margin: 0 }
+  main { width: min(520px, 100%); margin: 4vh auto; padding: clamp(20px, 5vw, 36px); background: white; border-radius: 22px; box-shadow: 0 8px 40px #2729500a }
+  .brand { color: #5044c8; font-size: 15px; font-weight: 700; margin: 0 0 20px }
+  h1 { font-size: clamp(24px, 5vw, 30px); line-height: 1.16; letter-spacing: -.035em; margin: 0 }
+  p { color: #545b72; font-size: 14px; margin: 12px 0 20px }
+  label { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 9px 12px; border-radius: 9px; cursor: pointer; font-size: 15px }
+  label:hover { background: #f7f8fb }
+  label:has(:checked) { color: #4133af; background: #efedff }
+  input { margin: 0; width: 17px; height: 17px; accent-color: #5545d1; flex-shrink: 0 }
+  button { width: 100%; color: white; background: #5143c9; border-radius: 10px; font: inherit; font-weight: 600; padding: 12px; margin-top: 18px; border: 0; cursor: pointer }
+  button:hover { background: #4033a8 }
+  small { display: block; color: #555e73; font-size: 12px; margin-top: 14px }
+</style>
+<main>
+  <p class="brand">Paste Typer</p>
+  <h1>Why did you uninstall?</h1>
+  <p>Pick the main reason, or just close this tab.</p>
+  <form action="/uninstall" method="post">
+    <label><input required type="radio" name="reason" value="once">It worked. I only needed it once.</label>
+    <label><input type="radio" name="reason" value="site">It didn’t work on my site.</label>
+    <label><input type="radio" name="reason" value="confusing">I couldn’t figure out how to start.</label>
+    <label><input type="radio" name="reason" value="wrong">It typed the wrong text or in the wrong field.</label>
+    <label><input type="radio" name="reason" value="slow">Typing took too long.</label>
+    <label><input type="radio" name="reason" value="privacy">I was concerned about privacy or permissions.</label>
+    <label><input type="radio" name="reason" value="alternative">I found another tool.</label>
+    <label><input type="radio" name="reason" value="other">Another reason</label>
+    <button type="submit">Send feedback</button>
+    <small>Optional. Your choice adds one to a daily count. This form sends no clipboard text, site address or account information.</small>
+  </form>
+</main>
+</html>
