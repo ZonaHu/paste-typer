@@ -214,7 +214,7 @@ floating-ui.html / floating-ui.js  floating markup / isolated content-script con
 
 Typing runs locally without an account. Chrome opens an optional Google Form
 when you uninstall version 1.4.1. You can close it without answering. Only you
-can supply a website domain to the form. Paste Typer never fills it in for you.
+can supply a website domain or a comment to the form. Paste Typer never fills them in for you.
 
 - The clipboard is read **only** when you click **Clipboard**, **Load from Clipboard** or **Paste as typed text**. The right-click action types immediately without saving a draft.
 - No required host permissions — `activeTab` covers the main site's origin; embedded sites can be allowed individually

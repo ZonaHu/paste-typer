@@ -26,7 +26,7 @@ For repeated entry, open Fill rows, import a CSV or TSV, and match its columns t
 
 Your text and settings stay in your browser. The extension has no analytics or ads. Paste Typer is free. An optional support link opens a Stripe-hosted payment page for SOLA SPIN. Stripe handles payments and optional feature-request messages.
 
-When you uninstall, Chrome opens an optional Google Form. You can close it or share one reason and, if you wish, a public website domain. The extension never fills in a site address or clipboard text. The form does not require sign-in or collect your email address.
+When you uninstall, Chrome opens an optional Google Form. You can close it or share one reason and, if you wish, a public website domain and a short comment. The extension never fills in a site address or clipboard text. The form does not require sign-in or collect your email address.
 
 For help or to report a bug: https://github.com/ZonaHu/paste-typer/issues
 
@@ -58,7 +58,7 @@ The support link adds no extension permissions.
 
 ## Privacy and data use
 
-Remembered source text and preferences stay in browser-local storage. The extension supplies Chrome with one static Google Forms URL for uninstall feedback. No browsing history, clipboard contents or identifiers are appended. Google handles the page request on opening. Submitted reasons, optional manually entered domains and timestamps are available to the developer in Google Forms and a private linked Google Sheet. The optional support link opens Stripe's site, where Stripe collects payment details and any optional message under its own terms. See [PRIVACY.md](PRIVACY.md).
+Remembered source text and preferences stay in browser-local storage. The extension supplies Chrome with one static Google Forms URL for uninstall feedback. No browsing history, clipboard contents or identifiers are appended. Google handles the page request on opening. Submitted reasons, optional manually entered domains, optional free-text comments and timestamps are available to the developer in Google Forms and a private linked Google Sheet. The optional support link opens Stripe's site, where Stripe collects payment details and any optional message under its own terms. See [PRIVACY.md](PRIVACY.md).
 
 **Data use certifications:** Data is not sold, used for unrelated purposes, or used for creditworthiness or lending.
 

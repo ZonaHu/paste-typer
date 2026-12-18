@@ -27,7 +27,8 @@ test('uninstall opens the public form once without identifiers', {
   assert.equal(page.url(), form);
   assert.equal(opened.length, 1);
   assert.equal(await page.getByRole('radio').count(), 8);
-  assert.equal(await page.getByRole('textbox').count(), 1);
+  // Optional domain and optional free-text comment.
+  assert.equal(await page.getByRole('textbox').count(), 2);
   assert.ok(await page.getByRole('button', { name: 'Submit', exact: true }).isEnabled());
 });
 
