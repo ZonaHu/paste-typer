@@ -56,7 +56,7 @@ function setup({ denied = false, running = false, partial = false, legacy = fals
   };
   const context = vm.createContext({ chrome, URL, Map, Set, console });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../frameRouter.js'), 'utf8'), context);
-  return { router: vm.runInContext('frameRouter', context), sent, injected, injectedFiles, frames, chrome, listeners,
+  return { router: vm.runInContext('frameRouter', context), sent, injected, injectedFiles, frames, chrome, listeners, context,
     restart: () => vm.runInContext('new FrameRouter()', context) };
 }
 
@@ -126,6 +126,51 @@ test('denied cross-origin access is listed, never injected', async () => {
   const result = await router.prepare(1);
   assert.deepEqual([...result.missingOrigins], ['https://advert.test/*', 'https://editor.test/*']);
   assert.deepEqual(injected, [0]);
+});
+
+// Runs the real discovery function against a top document Chrome would let
+// activeTab script, with the cross-origin frame itself left unreachable.
+function discoverIn(page) {
+  const env = setup({ denied: true });
+  const byPlan = env.chrome.scripting.executeScript;
+  env.chrome.scripting.executeScript = async options => {
+    if (!options.target.allFrames) return byPlan(options);
+    Object.assign(env.context, { window: {}, location: { href: page.url },
+      document: { querySelectorAll: selector => page[selector] || [] } });
+    return [{ frameId: 0, documentId: 'parent', result: options.func() }];
+  };
+  return env.router.prepare(1);
+}
+
+// A form as the page exposes it: attributes are authoritative, while the
+// same-named properties can be shadowed by the form's own controls.
+const postForm = (target, action, properties = {}) => ({ target, action, ...properties,
+  getAttribute: name => ({ target, action })[name] ?? null });
+
+test('a frame loaded by posting a form to it has its origin listed for access', async () => {
+  // Word on the web: the editor iframe's src is the host page, and a form
+  // targeting the frame by name navigates it to the editor origin.
+  const url = 'https://word.test/open/onedrive';
+  const result = await discoverIn({ url,
+    'iframe[src]': [{ src: url, name: 'WacFrame_Word_0' }],
+    'iframe[name]': [{ src: url, name: 'WacFrame_Word_0' }],
+    'form[target]': [postForm('WacFrame_Word_0', 'https://word-edit.test/we/wordeditorframe.aspx')] });
+  assert.deepEqual([...result.missingOrigins], ['https://word-edit.test/*']);
+});
+
+test('controls named target and action do not hide a form-posted frame', async () => {
+  // form.target and form.action then return the controls, not the attributes.
+  const result = await discoverIn({ url: 'https://host.test/',
+    'iframe[name]': [{ src: '', name: 'editor' }],
+    'form[target]': [postForm('editor', 'https://editor.test/open', { target: { name: 'target' }, action: { name: 'action' } })] });
+  assert.deepEqual([...result.missingOrigins], ['https://editor.test/*']);
+});
+
+test('a form that does not target a frame on the page adds no origin', async () => {
+  const result = await discoverIn({ url: 'https://shop.test/cart',
+    'iframe[name]': [{ src: 'https://shop.test/widget', name: 'widget' }],
+    'form[target]': [postForm('_blank', 'https://pay.test/checkout')] });
+  assert.deepEqual([...result.missingOrigins], []);
 });
 
 test('floating controls stay on the top frame, input stays in selected frame', async () => {

@@ -32,8 +32,16 @@ class FrameRouter {
           googleDocsInputSink = window.parent === window.top &&
             window.frameElement?.classList?.contains('docs-texteventtarget-iframe') === true;
         } catch { /* A cross-origin frame cannot identify its parent element. */ }
-        return { url: location.href, googleDocsInputSink,
-          embeddedUrls: Array.from(document.querySelectorAll('iframe[src]'), iframe => iframe.src) };
+        const embeddedUrls = Array.from(document.querySelectorAll('iframe[src]'), iframe => iframe.src);
+        // A page can load a frame by posting a form to it (Word on the web).
+        // Its src then never names the editor's origin; the form's action does.
+        const frameNames = new Set(Array.from(document.querySelectorAll('iframe[name]'), iframe => iframe.name));
+        for (const form of document.querySelectorAll('form[target]')) {
+          // getAttribute: controls named "target" or "action" shadow the form's properties.
+          if (!frameNames.has(form.getAttribute('target'))) continue;
+          try { embeddedUrls.push(new URL(form.getAttribute('action') || '', location.href).href); } catch { /* Not a URL. */ }
+        }
+        return { url: location.href, googleDocsInputSink, embeddedUrls };
       }
     }).catch(error => {
       if (/extensions gallery cannot be scripted/i.test(error.message)) {
