@@ -80,9 +80,11 @@ This can include your IP address, browser details and Google cookies under
 [Google's privacy policy](https://policies.google.com/privacy).
 
 If you submit the form, Google Forms and a private linked Google Sheet store
-the reason you selected, the submission time and a public website domain if
-you chose to type one. Please leave that question blank for private sites.
-Do not include a full URL, personal details or clipboard contents. The form
+the reason you selected, the submission time, a public website domain if
+you chose to type one and any comment you chose to write. Both text questions
+are optional. Please leave the domain blank for private sites.
+Do not include a full URL, personal details, passwords or clipboard contents
+in either answer. The developer receives whatever you type there. The form
 does not require sign-in or collect email addresses for the developer.
 
 The developer uses responses to prioritize fixes and understand why people

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.2 — 2026-12-18
+
+- Find editors that a page loads into a frame by posting a form to it, as Word and PowerPoint on the web do. Paste Typer now offers to allow that frame's site instead of reporting that no field was found. Typing reached a Word document body and a PowerPoint slide title in one live check each. Other Office surfaces are untested. See the [Office validation notes](docs/office-validation.md). ([#6](https://github.com/ZonaHu/paste-typer/issues/6))
+
 ## v1.4.1 — 2026-12-14
 
 Check the destination before typing and choose a preset for the task. Existing speed and typo settings are preserved.

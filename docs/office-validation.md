@@ -1,9 +1,13 @@
 # Office on the web acceptance workflow
 
 Related to [issue #6](https://github.com/ZonaHu/paste-typer/issues/6).
-**Word body delivery is not yet verified.** This runbook records the observed
-layout and makes the missing live checks explicit; it does not add an Office
-adapter or claim that a generic contenteditable fixture establishes support.
+**Word body and PowerPoint slide-title delivery each worked in one live Chrome
+run on 2026-12-18**, after frame discovery was fixed and the editor frame's
+origin was granted (see "Live Chrome result" below). That is a single
+plain-ASCII marker in one layout per app, not a compatibility claim. This runbook records the
+observed layout and makes the remaining live checks explicit; it does not add
+an Office adapter or claim that a generic contenteditable fixture establishes
+support.
 
 ## Observed layout
 
@@ -24,6 +28,87 @@ is not a successful Word body test.
 The reported Outlook first-character loss has not been reproduced. Excel's cell
 editor has not been inspected. These are separate surfaces and need their own
 observations before sharing an adapter implementation.
+
+## Live Chrome result
+
+On 2026-12-18 UTC the Word body check ran in an isolated Chrome profile
+(Chrome 159.0.8154.108, macOS 26.5.1, Paste Typer 1.4.1 loaded unpacked from the
+local `dist/paste-typer-v1.4.1-local` build, free Microsoft account, new blank
+document).
+
+- Control: `LEFT RIGHT` typed normally into the body, caret placed between the
+  space and `RIGHT`. Source `PT-test-483920` on the clipboard.
+- Expected body: `LEFT PT-test-483920RIGHT`.
+- Actual body: `LEFT RIGHT`. Paste Typer reported `No editable field found.
+  Click a text field and try again.` No frame-origin access was requested.
+- The document name, toolbar search and caret position were unchanged. Nothing
+  was typed anywhere, so persistence and Undo/Redo were not exercised.
+
+Cause, as observed in the page:
+
+- The top document is `https://word.cloud.microsoft` and contains no editable
+  element. Focus sits on `iframe#WacFrame_Word_0`.
+- That frame is not loaded from a `src` URL. A `form[target="WacFrame_Word_0"]`
+  posts to `https://word-edit.officeapps.live.com`, and the frame's `allow`
+  attribute names the same origin. The frame document is cross-origin to the top
+  page.
+- At the time of the run, `FrameRouter` learned about cross-origin frames only
+  from `iframe[src]` URLs. This frame's `src` does not carry the editor origin,
+  so `word-edit.officeapps.live.com` never reached `missingOrigins`, the user
+  was never asked to grant it, and `activeTab` alone does not reach the frame.
+  Only the top document was searched, and it has no field.
+
+So the first failure was frame discovery, not keystroke delivery. Frame
+discovery now also reads the action of a form that targets a frame on the page
+by name.
+
+### Rerun with the frame-discovery fix
+
+Same profile, document and marker, with the fixed `frameRouter.js` copied into
+the loaded build and the extension reloaded.
+
+- Paste Typer was granted `https://word-edit.officeapps.live.com/*` and no other
+  host.
+- First body line after Start: `LEFT PT-test-483920RIGHT`, exactly as expected.
+- Undo: Cmd+Z removed text in Word's own steps (the first removed `483920`);
+  Cmd+Y restored it. The typed text is in Word's undo history.
+- Persistence: Word showed "Saved"; after leaving and reopening the document the
+  body was unchanged.
+- The document name and toolbar search were unchanged.
+
+After the run the body also held two empty paragraphs and a line
+`PT-test-483920PT-test-483920` below the first line. The tester reported
+pressing Start three times, which matches the three markers in the document:
+one per Start, none duplicated. Only the first Start had a controlled caret, so
+only the first line counts as a checked result. A clean single-Start repeat is
+still worth doing.
+
+Not yet checked in Word: a selected-range replacement, the floating panel, Stop
+during a long source, punctuation, a newline, a Unicode grapheme, a non-zero
+typo rate, and Clear.
+
+### PowerPoint slide title
+
+Same profile and build, new blank presentation, one Start.
+
+- Layout: top document `https://powerpoint.cloud.microsoft` has no editable
+  element; the editor is in `iframe#WacFrame_PowerPoint_0`, loaded by a form
+  post to `https://powerpoint.officeapps.live.com`. Same pattern as Word, so the
+  same discovery fix applies.
+- Control: `LEFT RIGHT` typed normally into the slide 1 title, caret between
+  the space and `RIGHT`.
+- Paste Typer was additionally granted
+  `https://powerpoint.officeapps.live.com/*`.
+- Title after one Start: `LEFT PT-test-483920RIGHT`, exactly as expected. The
+  slide thumbnail showed the same text.
+- Undo: one Cmd+Z removed the last two characters; Cmd+Y restored them.
+- Persistence: after the save indicator settled, leaving and reopening the
+  presentation showed the same title.
+
+Not yet checked in PowerPoint: body or subtitle placeholders, a text box that
+is selected but not in edit mode, speaker notes, a selected-range replacement,
+the floating panel, Stop, punctuation, a newline, a Unicode grapheme, a non-zero
+typo rate, and Clear.
 
 ## Prepare an isolated live test
 
@@ -55,13 +140,16 @@ as the test target.
 
 | Surface | Setup/control | Extension delivery | Persistence / Undo | Status |
 | --- | --- | --- | --- | --- |
-| Word document body | Blank test document opened; frame/editing nodes observed | Pending | Pending | Needs exact QA Chrome tab binding |
+| Word document body | Control text and caret set in Chrome 159 | Marker typed at the caret after granting the editor frame origin; three Starts gave three markers | Persisted after reopen; Undo/Redo worked | One passing run with the discovery fix; needs a clean repeat and the remaining checks |
 | Outlook unsent body | Free test mailbox created | Pending, including first character | Pending | Needs a reproducible affected layout |
 | Excel cell editor | Pending | Pending | Pending | No compatibility claim |
+| PowerPoint slide title | Control text and caret set in Chrome 159 | Marker typed at the caret after granting the editor frame origin; one Start | Persisted after reopen; Undo/Redo worked | One passing run with the discovery fix; remaining checks pending |
 
-Native Chrome control was bound to a different profile rather than the isolated
-QA window. Testing stopped at the mismatch. Signing in to an in-app browser does
-not establish sign-in or extension availability in another Chrome profile.
+The isolated profile is a separate Chrome user-data directory with Paste Typer
+loaded unpacked and its own sign-ins. An earlier attempt on 2026-11-06 stopped
+because browser control was bound to a different profile. Signing in to an
+in-app browser does not establish sign-in or extension availability in another
+Chrome profile.
 
 When a failure is reproduced, capture only the harmless marker, expected/actual
 body text, invocation, frame-origin access and error. Inspect the real input
