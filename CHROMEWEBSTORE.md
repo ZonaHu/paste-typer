@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Paste Typer
 
-> Updated December 14, 2026 for the 1.4.1 submission. Verify dashboard-only fields before publishing.
+> Updated December 18, 2026 for the 1.4.2 submission. Verify dashboard-only fields before publishing.
 
 ## Store listing
 
@@ -86,6 +86,11 @@ Remembered source text and preferences stay in browser-local storage. The extens
 | 1.3.1 | 2026-12-05 | Clearer field selection and recovery for an open floating panel after an update | Package prepared for the existing listing |
 | 1.4.0 | 2026-12-06 | One-click row entry, form-first navigation and draft recovery fixes | Package prepared for the existing listing |
 | 1.4.1 | 2026-12-14 | Target preview, first-use example, safer field selection, presets, right-click feedback and optional uninstall survey | Package prepared for the existing listing |
+| 1.4.2 | 2026-12-18 | Find editors in form-posted frames (Word and PowerPoint on the web) | Package prepared for the existing listing |
+
+## 1.4.2 update notes
+
+Paste Typer now finds editors that a page loads by posting a form into a frame, as Word and PowerPoint on the web do, and offers to allow that frame's site. No new permissions: access still uses the existing optional host permission, requested per site.
 
 ## 1.4.1 update notes
 
