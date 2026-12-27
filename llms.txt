@@ -1,0 +1,19 @@
+# Paste Typer
+
+> Free Chrome extension and browser tools for clipboard typing and reviewed form entry. Use on authorized pages. Websites may reject simulated edits.
+
+## Tools and documentation
+
+- [Paste Typer – Type clipboard text and fill forms from CSV](https://zonahu.github.io/paste-typer/): Free Chrome extension for typing clipboard text and reviewing spreadsheet rows in web forms. Try four free browser tools without signing in.
+- [Free text and form tools](https://zonahu.github.io/paste-typer/tools/): Test a file, clean up a draft or practise a workflow before installing anything.
+- [CSV and TSV checker](https://zonahu.github.io/paste-typer/csv-checker/): Check column counts, quotes, empty cells and leading zeros before mapping a file to a web form.
+- [Plain text cleaner](https://zonahu.github.io/paste-typer/text-cleaner/): Clean up copied paragraphs, including extra spaces and unwanted line breaks. Compare the result before copying it.
+- [Typing time calculator](https://zonahu.github.io/paste-typer/typing-preview/): See how long a text sample takes at a fixed delay. Try 10 ms for Fast or 50 ms for the base Human delay.
+- [Practise filling a form from CSV](https://zonahu.github.io/paste-typer/practice/): Use the sample button to simulate a row, or try the real extension with the three fictional products below.
+- [Install Paste Typer for Chrome](https://zonahu.github.io/paste-typer/install/): Add the free extension in desktop Chrome. Start with a short sample on a page you have permission to edit.
+- [Paste Typer support](https://zonahu.github.io/paste-typer/support/): Describe a problem using fictional data. Keep your private code and return here to check for a reply. No email address is required.
+- [Privacy and local storage](https://zonahu.github.io/paste-typer/privacy/): The website’s free tools process your text and files in the browser. The support inbox is a separate, optional service.
+- [Paste Typer field guides](https://zonahu.github.io/paste-typer/guides/): Short, reproducible examples for clipboard typing, CSV imports and form troubleshooting.
+- [Fix “No editable field found” in Paste Typer](https://zonahu.github.io/paste-typer/guides/no-editable-field/): Check focus, field type and frame permissions before retrying. Test with a short fictional code.
+- [How to fill a web form from a CSV, one row at a time](https://zonahu.github.io/paste-typer/guides/csv-to-web-form/): Match column names once, then inspect each result before moving to the next record.
+- [How to type clipboard text into a Chrome field](https://zonahu.github.io/paste-typer/guides/type-clipboard-text/): Select the destination first. Paste Typer inserts at the caret or replaces the text you select.
