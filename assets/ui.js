@@ -102,8 +102,8 @@ if($('practice')){
  $('result').textContent=done?'All three rows checked. Nothing submitted.':match?'Row '+(n+1)+' matches. Confirm after checking each field.':'Match row '+(n+1)+' of 3. Check the leading zeros.'
  }
  $('fill').onclick=()=>{inputs.forEach((el,i)=>el.value=rows[n].cells[i].textContent);show()}
- $('review').onclick=()=>{show();if(!$('review').disabled){n++;if(n<3)f.reset();show()}}
- $('reset').onclick=()=>{n=0;f.reset();show()}
+ $('review').onclick=()=>{show();if(!$('review').disabled){n++;if(n<3)HTMLFormElement.prototype.reset.call(f);show()}}
+ $('reset').onclick=()=>{n=0;HTMLFormElement.prototype.reset.call(f);show()}
  f.oninput=show;f.onsubmit=e=>e.preventDefault();show()
 }
 if($('send')){
