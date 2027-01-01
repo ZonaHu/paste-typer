@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Paste Typer
 
-> Updated December 18, 2026 for the 1.4.2 submission. Verify dashboard-only fields before publishing.
+> Updated December 31, 2026 for the 1.4.3 submission. Verify dashboard-only fields before publishing.
 
 ## Store listing
 
@@ -87,6 +87,15 @@ Remembered source text and preferences stay in browser-local storage. The extens
 | 1.4.0 | 2026-12-06 | One-click row entry, form-first navigation and draft recovery fixes | Package prepared for the existing listing |
 | 1.4.1 | 2026-12-14 | Target preview, first-use example, safer field selection, presets, right-click feedback and optional uninstall survey | Package prepared for the existing listing |
 | 1.4.2 | 2026-12-18 | Find editors in form-posted frames (Word and PowerPoint on the web) | Package prepared for the existing listing |
+| 1.4.3 | 2026-12-31 | Floating controls no longer cause a false rejection error; optional paid setup help link in Fill rows | Package prepared for the existing listing |
+
+## 1.4.3 update notes
+
+Pressing Pause, Stop or Close in the floating panel no longer ends typing with a false error saying the page rejected the text.
+
+Fill rows stays free. Its column-matching step now has an optional link to a paid setup service (C$79 once, for one form). The link opens the developer's site only when clicked and includes nothing from the user's file, mapping or page.
+
+No new permissions. Publish the matching privacy policy and paste the updated description before submission.
 
 ## 1.4.2 update notes
 

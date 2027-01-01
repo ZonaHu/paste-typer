@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## v1.4.3 — 2026-12-31
 
-- Link to an optional paid setup service (C$79 once, for one form) from the column-matching step of **Fill rows**. Fill rows stays free. The link is fixed and includes nothing from your file, mapping or page.
+- Pressing Pause, Stop or Close in the floating panel no longer ends typing with a false "The page changed or rejected the typed text" error. The buttons now leave the cursor in the page field. Clicking the panel's text box or sliders while it types can still interrupt typing. ([#58](https://github.com/ZonaHu/paste-typer/pull/58))
+- Link to an optional paid setup service (C$79 once, for one form) from the column-matching step of **Fill rows**. Fill rows stays free. The link is fixed and includes nothing from your file, mapping or page. ([#59](https://github.com/ZonaHu/paste-typer/pull/59))
 
 ## v1.4.2 — 2026-12-18
 
