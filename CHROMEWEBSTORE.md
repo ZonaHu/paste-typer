@@ -22,7 +22,7 @@ Fast starts at 10 ms with simulated mistakes off. Human adds pauses and simulate
 
 Paste Typer simulates typing. Some sites reject simulated input. Try a short sample first and check the result, especially in Google Docs, Slides and terminals.
 
-For repeated entry, open Fill rows, import a CSV or TSV, and match its columns to fields on your form. Click once per row and review the result before submitting. The imported rows stay in the extension window until you close it.
+For repeated entry, open Fill rows, import a CSV or TSV, and match its columns to fields on your form. Click once per row and review the result before submitting. The imported rows stay in the extension window until you close it. Fill rows is free. If you want help matching one form, an optional link opens a paid setup service (C$79 once).
 
 Your text and settings stay in your browser. The extension has no analytics or ads. Paste Typer is free. An optional support link opens a Stripe-hosted payment page for SOLA SPIN. Stripe handles payments and optional feature-request messages.
 
@@ -54,11 +54,11 @@ For help or to report a bug: https://github.com/ZonaHu/paste-typer/issues
 | `clipboardRead` | Read text only when the user chooses the clipboard action. |
 | Optional HTTP/HTTPS origins | Let the user grant access to a specific embedded editor's site. |
 
-The support link adds no extension permissions.
+The support and setup help links add no extension permissions.
 
 ## Privacy and data use
 
-Remembered source text and preferences stay in browser-local storage. The extension supplies Chrome with one static Google Forms URL for uninstall feedback. No browsing history, clipboard contents or identifiers are appended. Google handles the page request on opening. Submitted reasons, optional manually entered domains, optional free-text comments and timestamps are available to the developer in Google Forms and a private linked Google Sheet. The optional support link opens Stripe's site, where Stripe collects payment details and any optional message under its own terms. See [PRIVACY.md](PRIVACY.md).
+Remembered source text and preferences stay in browser-local storage. The extension supplies Chrome with one static Google Forms URL for uninstall feedback. No browsing history, clipboard contents or identifiers are appended. Google handles the page request on opening. Submitted reasons, optional manually entered domains, optional free-text comments and timestamps are available to the developer in Google Forms and a private linked Google Sheet. The optional support link opens Stripe's site, where Stripe collects payment details and any optional message under its own terms. The optional Setup help link in Fill rows opens the developer's site at pastetyper.pages.dev with a fixed source label and no file, mapping or page data. See [PRIVACY.md](PRIVACY.md).
 
 **Data use certifications:** Data is not sold, used for unrelated purposes, or used for creditworthiness or lending.
 

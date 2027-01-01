@@ -58,14 +58,27 @@ const server = http.createServer((req, res) => { res.setHeader('Content-Type', '
       form.insertAdjacentHTML('beforeend',
         '<div contenteditable="true" aria-label="Document body"><p data-block-id="one">Keep this block</p></div>');
     });
+    const help = panel.getByRole('link', { name: /Setup help/ });
+    assert.equal(await help.count(), 0, 'setup help stays out of the way until columns need matching');
     await upload();
     const map = panel.locator('#mapping select');
+    await help.waitFor();
+    // Serve the service page locally so the test never reaches or counts on the live site.
+    await context.route('https://pastetyper.pages.dev/**', route => route.fulfill({ contentType: 'text/html', body: 'setup' }));
+    const helpOpened = context.waitForEvent('page');
+    await help.click();
+    const helpPage = await helpOpened;
+    await helpPage.waitForURL('https://pastetyper.pages.dev/setup/?src=extension');
+    await helpPage.close();
+    assert.equal(await map.count(), 3, 'opening setup help keeps the imported file and mapping step');
     await map.nth(0).selectOption({ label:'First name' }); await map.nth(1).selectOption({ label:'Notes' });
     assert.ok(!(await map.first().innerText()).includes('Password'));
     assert.equal(await map.first().getByRole('option', { name: 'Document body' }).count(), 0,
       'whole-field replacement must exclude block editors');
     await panel.locator('#saveMap').click();
     const fill = panel.locator('#fillRow');
+    await fill.waitFor();
+    assert.equal(await help.count(), 0, 'setup help is hidden while filling rows');
     const done = async n => { await fill.click(); await panel.locator('#status').filter({hasText:'Filled row '+n+' of 3'}).waitFor(); };
     await done(1);
     assert.equal(await page.locator('[name=first]').inputValue(),'Iris');
