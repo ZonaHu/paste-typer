@@ -93,7 +93,7 @@ const server = http.createServer((req, res) => {
     await panel.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();
     await popup.locator('#status').filter({ hasText: 'Typing complete' }).waitFor();
     assert.equal(await page.locator('#textarea').inputValue(), stopped + 'XYZ!');
-    // Unlike a popup, a floating Resume button owns focus inside the editor
+    // Unlike a popup, the floating panel can own focus inside the editor
     // document. Resume must restore the remembered target and caret first.
     await panel.locator('#textInput').fill('resume through floating controls');
     await panel.locator('#speedSlider').fill('100');
@@ -102,6 +102,7 @@ const server = http.createServer((req, res) => {
     await panel.locator('#pauseTyping').click();
     await panel.locator('#pauseTyping').filter({ hasText: 'Resume' }).waitFor();
     const beforeResume = await page.locator('#textarea').inputValue();
+    await panel.locator('#textInput').focus();
     await panel.locator('#pauseTyping').click();
     await page.waitForFunction(before => document.getElementById('textarea').value !== before, beforeResume);
     assert.equal((await route({ action: 'getTypingProgress' })).error, null);
@@ -119,6 +120,43 @@ const server = http.createServer((req, res) => {
     await popup.locator('#stopTyping').click();
     await panel.locator('#status').filter({ hasText: 'Stopped' }).waitFor();
     console.log('PASS floating Resume restores editor focus; Stop restores enabled Start without reopening');
+    // A press moves focus on mousedown, but its command is sent on mouseup. Hold
+    // each control while characters are due: the field must keep focus, or the
+    // engine reports that the page rejected the text. Start is disabled by then;
+    // a disabled button gets no mouse events but still takes focus from the field.
+    const typeTwoMore = async from => {
+      let progress;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        progress = await route({ action: 'getTypingProgress' });
+      } while (progress.state === 'running' && progress.position < from.position + 2);
+      return progress;
+    };
+    for (const control of ['pauseTyping', 'startTyping', 'stopTyping', 'closeBtn']) {
+      await panel.locator('#textInput').fill('A control held during typing must not fail it. '.repeat(3));
+      await panel.locator('#startTyping').click();
+      await panel.locator('#startTyping:disabled').waitFor();
+      const box = await panel.locator('#' + control).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      const held = await typeTwoMore(await route({ action: 'getTypingProgress' }));
+      await page.mouse.up();
+      assert.equal(held.error, null, `holding ${control} must not fail typing`);
+      assert.equal(held.state, 'running', `typing continues until ${control} is released`);
+      if (control === 'pauseTyping') {
+        await panel.locator('#pauseTyping').filter({ hasText: 'Resume' }).waitFor();
+        assert.equal((await route({ action: 'getTypingProgress' })).state, 'paused');
+      } else if (control === 'stopTyping') {
+        await panel.locator('#status').filter({ hasText: 'Stopped' }).waitFor();
+      } else {
+        if (control === 'closeBtn') await panel.waitFor({ state: 'hidden' });
+        assert.equal((await typeTwoMore(held)).state, 'running', `typing continues after ${control}`);
+      }
+      await route({ action: 'stopTyping' });
+      if (control === 'closeBtn') await route({ action: 'toggleFloatingUI' });
+      await panel.locator('#startTyping:enabled').waitFor();
+    }
+    console.log('PASS held Pause, Stop, Close and disabled Start leave focus in the field, so typing continues until the control acts');
     // Stop and Clear must keep the open popup observing sessions from the panel.
     for (const action of ['stopTyping', 'resetTyping']) {
       await route({ action: 'startTyping', text: 'long enough to stop', typoChance: 0 });

@@ -136,6 +136,9 @@
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
     .btn:active { transform: translateY(1px); }
+    /* A disabled button gets no mousedown, yet pressing it blurs the page field.
+       Let the press reach the row, where the panel keeps focus in the field. */
+    .buttons .btn:disabled { pointer-events: none; }
 
     .btn-primary {
       background: linear-gradient(135deg, var(--accent), var(--accent-strong));
