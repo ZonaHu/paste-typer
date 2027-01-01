@@ -44,6 +44,12 @@ class FloatingUIController {
       'compositionstart', 'compositionupdate', 'compositionend', 'paste', 'copy', 'cut']) {
       this.root.addEventListener(type, event => event.stopPropagation());
     }
+    // A press moves focus on mousedown, before its click can send a command.
+    // Characters due in between would find the field unfocused and fail the
+    // session, so these buttons act without taking focus from the page field.
+    this.root.addEventListener('mousedown', event => {
+      if (event.target.closest('.buttons, #closeBtn')) event.preventDefault();
+    });
     // Synthetic checkbox/label clicks can generate a trusted change event.
     // Cancel their default action before it reaches the preference handler.
     this.root.getElementById('textPrivacy').addEventListener('click', event => {
