@@ -106,6 +106,10 @@ editors are excluded. Use **Stop filling** in the row window or the Stop shortcu
 on the form tab to interrupt a row. Keep the row window open while you work. Imported rows stay in its memory, and **Forget
 saved mapping** removes the column-to-field mapping stored on this device.
 
+Fill rows is free. If you get stuck matching a form, the **Setup help** link in the
+mapping step opens an [optional paid service](https://pastetyper.pages.dev/setup/)
+(C$79 once, for one form). Nothing from your file is added to the link.
+
 **Floating UI** — open it from the popup when you need the controls to stay visible while you work.
 
 **Support development** — Paste Typer remains free. If it helps you, the optional

@@ -1,6 +1,6 @@
 # Paste Typer — Privacy Policy
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-31_
 
 Paste Typer is a Chrome extension that types clipboard text character-by-character
 into web forms. This policy describes what data the extension handles.
@@ -108,6 +108,15 @@ transmit your payment details or any optional message you enter there. Stripe
 handles that page under its own privacy policy and terms. If a message field is
 enabled, the developer can see messages submitted with completed payments in
 Stripe's dashboard.
+
+The optional "Setup help" link in Fill rows opens
+[pastetyper.pages.dev](https://pastetyper.pages.dev/setup/), the developer's site
+for a paid setup service, in a new tab only if you click it. The link is the same
+for everyone and carries only a fixed label saying it came from the extension.
+Your file, column names, mapping and the form's address are not included. The
+site is hosted by Cloudflare, counts page opens and selected actions without
+cookies or visitor profiles, and receives whatever you choose to submit there.
+Its own privacy details are on that page.
 
 ## Children
 
